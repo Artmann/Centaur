@@ -16,8 +16,8 @@ namespace Centaur.App;
 /// theme from the terminal's palette. A segment, a stepper and a switch are less code than that.
 ///
 /// The shape they make is the one every desktop settings page makes: a dim label naming a
-/// section, then a rounded card holding that section's rows, each row a title and a description
-/// on the left and a small control on the right.
+/// section, a rule under it, then that section's rows, each a title and a description on the
+/// left and a small control on the right.
 /// </summary>
 static class SettingsControls
 {
@@ -27,46 +27,31 @@ static class SettingsControls
     /// </summary>
     public const string SectionHeaderTag = "settings-section-header";
 
-    /// <summary>The dim label naming the card beneath it.</summary>
-    public static TextBlock SectionHeader(string text, OverlayTheme colors)
+    /// <summary>Marks the page's own way out, which holds a glyph rather than a word and so
+    /// cannot be found by its label.</summary>
+    public const string CloseButtonTag = "settings-close";
+
+    /// <summary>
+    /// The dim label naming the rows beneath it, over the rule that separates them from the
+    /// section above. The header and its rule are the whole of the grouping: the rows under it
+    /// are spaced apart rather than ruled, so a page of a dozen settings is a handful of named
+    /// stretches rather than a dozen boxed lines.
+    /// </summary>
+    /// <param name="first">The first heading on the page, which needs no gap above it - the
+    /// page's own title already made one.</param>
+    public static Control SectionHeader(string text, OverlayTheme colors, bool first = false)
     {
         var header = OverlayControls.CreateUiLabel(text, 12);
         header.Foreground = colors.Dim;
-
-        // Close to the card it names and far from the one above it, so the gap does the grouping
-        // rather than the label having to be read to work out what it belongs to.
-        header.Margin = new Thickness(2, 0, 0, 6);
+        header.Margin = new Thickness(0, 0, 0, 6);
         header.Tag = SectionHeaderTag;
-        return header;
-    }
 
-    /// <summary>Groups one section's rows into a single card, ruled between the rows.</summary>
-    public static Control Card(IReadOnlyList<Control> rows, OverlayTheme colors)
-    {
-        var stack = new StackPanel();
+        var rule = new Border { Height = 1, Background = colors.Hairline };
 
-        foreach (var row in rows)
-        {
-            // The rule between rows is drawn as the row's own top border, so the card needs no
-            // separator elements interleaved with its children.
-            if (stack.Children.Count > 0 && row is Border bordered)
-            {
-                bordered.BorderBrush = colors.Hairline;
-                bordered.BorderThickness = new Thickness(0, 1, 0, 0);
-            }
-
-            stack.Children.Add(row);
-        }
-
-        return new Border
-        {
-            Child = stack,
-            Background = colors.Card,
-            BorderBrush = colors.Hairline,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Margin = new Thickness(0, 0, 0, 28),
-        };
+        var section = new StackPanel { Margin = new Thickness(0, first ? 0 : 26, 0, 6) };
+        section.Children.Add(header);
+        section.Children.Add(rule);
+        return section;
     }
 
     /// <summary>Title and description on the left, the editor on the right.</summary>
@@ -86,7 +71,9 @@ static class SettingsControls
 
         return new Border
         {
-            Padding = new Thickness(14, 11),
+            // Flush with the section header and its rule rather than inset: there is no card
+            // around the rows any more for an indent to sit inside of.
+            Padding = new Thickness(0, 12),
             Child = setting.FullWidth ? Stacked(text, editor) : SideBySide(text, editor),
 
             // Tagged so the page can find this row again after rebuilding itself, which is how

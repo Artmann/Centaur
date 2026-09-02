@@ -97,6 +97,36 @@ public class SettingsPageTests : TempDirectory
     }
 
     [AvaloniaFact]
+    public void The_close_button_asks_to_be_closed()
+    {
+        var (page, _, window) = CreatePage();
+        var closed = 0;
+        page.CloseRequested += () => closed++;
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        Click(CloseButton(page), window);
+
+        Assert.Equal(1, closed);
+    }
+
+    [AvaloniaFact]
+    public void Space_on_the_close_button_asks_to_be_closed()
+    {
+        var (page, _, _) = CreatePage();
+        var closed = 0;
+        page.CloseRequested += () => closed++;
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        // The way out used to carry a visible "Esc" hint beside it. A glyph cannot say that, so
+        // the least it can do is answer the keyboard like every other affordance on the page.
+        Press(CloseButton(page), Key.Space);
+
+        Assert.Equal(1, closed);
+    }
+
+    [AvaloniaFact]
     public void Picking_a_theme_writes_it_through_and_announces_it()
     {
         var (page, settings, window) = CreatePage();
@@ -147,16 +177,17 @@ public class SettingsPageTests : TempDirectory
     }
 
     [AvaloniaFact]
-    public void A_section_with_one_row_drops_the_heading_that_would_repeat_it()
+    public void Every_section_names_itself()
     {
         var (page, _, window) = CreatePage();
         page.Show();
         Dispatcher.UIThread.RunJobs();
         Click(NavEntry(page, "Appearance"), window);
 
-        // Theme is the tab's only theme row, so a "Theme" heading would sit directly on top of a
-        // row titled "Theme". Cursor has two rows and so still needs naming.
-        Assert.DoesNotContain("Theme", Headings(page));
+        // Theme holds one row, and its heading repeats that row's title. It is still drawn: the
+        // heading and the rule under it are the only thing grouping rows now that the cards are
+        // gone, so a section without one is a row floating off the end of the section above.
+        Assert.Contains("Theme", Headings(page));
         Assert.Contains("Cursor", Headings(page));
     }
 
@@ -297,6 +328,13 @@ public class SettingsPageTests : TempDirectory
         page.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
 
     static SettingsButton NavEntry(SettingsPage page, string name) => Chip(page, name);
+
+    /// <summary>The page's own way out, found by its tag: it holds a glyph rather than a word,
+    /// so there is no label to look it up by.</summary>
+    static SettingsButton CloseButton(SettingsPage page) =>
+        page.GetVisualDescendants()
+            .OfType<SettingsButton>()
+            .Single(b => (b.Tag as string) == SettingsControls.CloseButtonTag);
 
     static SettingsButton Segment(SettingsPage page, string label) => Chip(page, label);
 

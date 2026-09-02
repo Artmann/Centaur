@@ -18,6 +18,13 @@
             <Border x:Name="titleBar" Background="Transparent" />
             <!-- Tab bar (replaces static title) -->
             <local:TabBar x:Name="tabBar" Margin="0,0,138,0" />
+            <!-- What the window is showing when the strip is hidden for it. Centred over the
+                 same region as the strip - the 138px are the three caption buttons - and left
+                 out of hit testing so a press still reaches the drag region beneath. -->
+            <TextBlock x:Name="windowTitle" Text="Settings" IsVisible="False"
+                       FontSize="12" Foreground="{DynamicResource chromeForeground}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Margin="0,0,138,0" IsHitTestVisible="False" />
             <!-- Caption buttons -->
             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                 <Button x:Name="minimizeButton" Classes="captionButton">
