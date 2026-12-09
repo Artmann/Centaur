@@ -251,16 +251,19 @@ static class SettingsRegistry
     }
 
     /// <summary>
-    /// A theme shown in its own colours: the page background, ringed in the text colour, with the
-    /// accent as a dot. Four proper nouns say nothing about which one is the light palette, and
+    /// A theme shown in its own colours: the page background, edged in the text colour, with the
+    /// accent inside. Four proper nouns say nothing about which one is the light palette, and
     /// the segments are the one place on the page where the choice is a colour scheme.
+    ///
+    /// A rounded square rather than a circle: a ringed circle with a dot in it is the drawing of
+    /// a radio button, and four in a row would read as four chosen options.
     /// </summary>
     static Border Swatch(TerminalTheme theme) =>
         new Border
         {
             Width = 12,
             Height = 12,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(3),
             Background = OverlayTheme.Brush(theme.Background),
             BorderBrush = OverlayTheme.Brush(theme.Foreground),
             BorderThickness = new Thickness(1),
@@ -269,7 +272,7 @@ static class SettingsRegistry
             {
                 Width = 5,
                 Height = 5,
-                CornerRadius = new CornerRadius(3),
+                CornerRadius = new CornerRadius(1),
                 Background = OverlayTheme.Brush(theme.Palette[4]),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,

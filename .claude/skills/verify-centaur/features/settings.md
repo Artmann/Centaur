@@ -72,8 +72,9 @@ Preconditions:
   own `✕` at `~1165,66`.
 - **Read the General tab.** The dim `Shell` label at `~352,121`, ruled by a hairline across the
   column at `y~133`, heads the `Command` row (box at `~699,213`) and the `Starting directory`
-  radios at `~356,322` (last used), `~356,376` (home) and `~356,430` (specific), with the chosen
-  one carrying a filled dot; the specific-folder box follows at `~716,477`. The `Terminal` label
+  radios at `~356,314` (last used), `~356,368` (home) and `~356,422` (specific) - each on its
+  option's name line, not centred between the name and its description - with the chosen one
+  carrying a filled dot; the specific-folder box follows at `~716,477`. The `Terminal` label
   at `~362,536` heads the scrollback stepper (`−` at `~943,587`, value at `~994,587`, `+` at
   `~1045,587`) and the bell segments `Off` `~930,647`, `Sound` `~978,647`, `Flash` `~1029,647`.
 - **Search across both tabs.** Click the search box (`& $c click -X 107 -Y 76`), wait ~400ms,
@@ -90,7 +91,7 @@ Preconditions:
 - **Switch tabs.** Run `& $c click -X 107 -Y 154` then `& $c shot -Name 04-settings-appearance`.
   `Theme` carries its own section heading at `~357,121` even though it holds one row - the
   heading and its rule are the only thing grouping rows, so every section names itself. Its
-  segments carry a colour swatch each: `Latte` `~772,172`, `Frappé` `~845,172`, `Macchiato`
+  segments carry a colour swatch each, a rounded square rather than a radio-like circle: `Latte` `~772,172`, `Frappé` `~845,172`, `Macchiato`
   `~931,172`, `Mocha` `~1019,172`. Then `Text` `~350,236` (`Size` stepper `−`/value/`+` at
   `~962`/`~1004`/`~1045,287`, `Line height` at the same columns on `,347`), `Cursor` `~357,411`
   (`Block` `~914,462`, `Underline` `~978,462`, `Bar` `~1036,462`, blink switch `~1040,521`) and

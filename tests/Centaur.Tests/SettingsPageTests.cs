@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -192,6 +193,57 @@ public class SettingsPageTests : TempDirectory
     }
 
     [AvaloniaFact]
+    public void Every_framed_editor_is_the_same_height()
+    {
+        var (page, _, window) = CreatePage();
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+        Click(NavEntry(page, "Appearance"), window);
+
+        // The right-hand column is read as one column, so a stepper standing two pixels shorter
+        // than the segmented control above it reads as a mistake rather than as a difference.
+        // One height for everything that wears the frame is what makes them a family.
+        var heights = Editors(page).Select(editor => editor.Bounds.Height).Distinct().ToArray();
+
+        Assert.NotEmpty(heights);
+        Assert.Single(heights);
+    }
+
+    [AvaloniaFact]
+    public void A_theme_swatch_is_a_chip_rather_than_a_radio()
+    {
+        var (page, _, window) = CreatePage();
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+        Click(NavEntry(page, "Appearance"), window);
+
+        // A ringed circle with a dot in it is the universal drawing of a radio button, so four
+        // of them in a row read as four chosen options rather than as four palettes. The chip
+        // has to be a rounded square for the segment around it to be what says which is chosen.
+        var swatch = Swatch(page, "Mocha");
+
+        Assert.True(
+            swatch.CornerRadius.TopLeft < swatch.Height / 2,
+            $"the swatch is {swatch.CornerRadius.TopLeft} round on a {swatch.Height}px box, "
+                + "which draws a circle"
+        );
+    }
+
+    [AvaloniaFact]
+    public void A_radio_sits_on_its_label_rather_than_between_its_two_lines()
+    {
+        var (page, _, _) = CreatePage();
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        // Centred on the row, the dot lands in the gap between the option's name and the line
+        // explaining it, pointing at neither. A radio belongs on the line it marks.
+        var radio = Radio(page, "Home folder");
+
+        Assert.Equal(VerticalAlignment.Top, radio.VerticalAlignment);
+    }
+
+    [AvaloniaFact]
     public void Tab_from_the_search_box_reaches_the_tabs()
     {
         var (page, _, _) = CreatePage();
@@ -341,6 +393,22 @@ public class SettingsPageTests : TempDirectory
     /// <summary>The frame around the segment reading <paramref name="label"/> - the one tab stop
     /// the whole segmented control gets, and so the thing the arrow keys are sent to.</summary>
     static SettingsButton Group(SettingsPage page, string label) => Chips(page, label)[0];
+
+    /// <summary>Every editor wearing the shared frame - the segmented controls and the steppers.
+    /// Found by tag, because the two are different control types that only look alike.</summary>
+    static Border[] Editors(SettingsPage page) =>
+        page.GetVisualDescendants()
+            .OfType<Border>()
+            .Where(b => (b.Tag as string) == SettingsControls.EditorTag)
+            .ToArray();
+
+    /// <summary>The mark in front of a theme segment's label.</summary>
+    static Border Swatch(SettingsPage page, string theme) =>
+        (Border)((StackPanel)Segment(page, theme).Child!).Children[0];
+
+    /// <summary>The dot in front of a starting-directory option.</summary>
+    static Border Radio(SettingsPage page, string option) =>
+        (Border)((StackPanel)Chip(page, option).Child!).Children[0];
 
     /// <summary>The switch, found by its knob: it is the one affordance on the page whose child
     /// is a shape rather than a word, which is the whole reason it needs a row title to read.</summary>

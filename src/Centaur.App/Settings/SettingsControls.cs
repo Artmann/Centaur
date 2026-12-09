@@ -32,6 +32,20 @@ static class SettingsControls
     public const string CloseButtonTag = "settings-close";
 
     /// <summary>
+    /// Marks an editor wearing the shared frame. The segmented control and the stepper are
+    /// different control types that stand side by side in one column and so have to look alike;
+    /// the tag is what lets a test hold them to <see cref="EditorHeight"/> together.
+    /// </summary>
+    public const string EditorTag = "settings-editor";
+
+    /// <summary>
+    /// The height every framed editor stands at. Left to their content they land within a few
+    /// pixels of each other, which reads as a mistake rather than as a difference - a column of
+    /// controls is read as a column.
+    /// </summary>
+    public const double EditorHeight = 28;
+
+    /// <summary>
     /// The dim label naming the rows beneath it, over the rule that separates them from the
     /// section above. The header and its rule are the whole of the grouping: the rows under it
     /// are spaced apart rather than ruled, so a page of a dozen settings is a handful of named
@@ -259,6 +273,8 @@ static class SettingsControls
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(2),
+            Height = EditorHeight,
+            Tag = EditorTag,
         };
 
     /// <summary>The same outline, but as the single tab stop for the choices inside it.</summary>
@@ -271,6 +287,8 @@ static class SettingsControls
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(2),
             FocusBrush = colors.Accent,
+            Height = EditorHeight,
+            Tag = EditorTag,
 
             // The segments inside carry the hand; the frame between them is not itself a target.
             Cursor = Cursor.Default,

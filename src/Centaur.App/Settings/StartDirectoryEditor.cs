@@ -155,7 +155,11 @@ sealed class StartDirectoryEditor
             Height = 15,
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
-            VerticalAlignment = VerticalAlignment.Center,
+
+            // On the option's name rather than centred on the row, where it would land in the
+            // gap between the name and the line explaining it.
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 1, 0, 0),
             Child = new Border
             {
                 Width = 7,
