@@ -67,6 +67,7 @@ public partial class App : Application
         AddHistory(services);
         AddContextMenu(services);
         AddSettings(services);
+        AddUpdates(services);
 
         // The bundle every terminal pane is constructed with.
         services.AddSingleton(sp =>
@@ -167,6 +168,16 @@ public partial class App : Application
             () => sp.GetRequiredService<TerminalServices>().Theme
         ));
         services.AddSingleton<IExtension>(sp => sp.GetRequiredService<SettingsExtension>());
+    }
+
+    /// <summary>Background updates for an installed copy, and the report of the one applied at
+    /// startup - which ran in <c>Program.Main</c>, before there was a window to report in.</summary>
+    static void AddUpdates(IServiceCollection services)
+    {
+        services.AddSingleton<IAppUpdater, VelopackUpdater>();
+        services.AddSingleton(_ => StartupUpdate.Outcome);
+        services.AddSingleton<UpdateExtension>();
+        services.AddSingleton<IExtension>(sp => sp.GetRequiredService<UpdateExtension>());
     }
 
     static string AppDataPath(string fileName)

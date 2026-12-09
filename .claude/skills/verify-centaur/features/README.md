@@ -65,6 +65,8 @@ state, commands, and observable proof.
   overlay, both fed by the shared history file.
 - [Settings](./settings.md) covers the settings page: its two tabs, the search that spans them,
   live theme and font changes, the starting-directory choice, and what persists.
+- [Install and updates](./updates.md) covers the Setup.exe install, the background download of
+  a newer release, and installing it on the next lone start.
 
 ## Not yet mapped
 
