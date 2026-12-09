@@ -21,12 +21,17 @@ jobs:
         id: release
 
   build-windows:
-    name: Build Windows (win-x64)
+    name: Package Windows installer (win-x64)
     needs: release-please
     # A release created with GITHUB_TOKEN does not fire `release: published`, so the
     # packaging hangs off release-please's own output rather than its own workflow.
     if: needs.release-please.outputs.released == 'true'
     runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.release-please.outputs.version }}
+      TAG: ${{ needs.release-please.outputs.tag }}
+      REPO_URL: https://github.com/${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,29 +41,40 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      - name: Publish self-contained single-file
+      # Keep in step with the Velopack package in Centaur.App.csproj.
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      # A plain folder, not single-file: Velopack installs the folder and diffs it file by file,
+      # which is what keeps an update down to the files that changed.
+      - name: Publish self-contained
         shell: pwsh
         run: |
           dotnet publish src/Centaur.App/Centaur.App.csproj `
             -c Release `
             -r win-x64 `
             --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:DebugType=embedded `
-            -p:Version=${{ needs.release-please.outputs.version }} `
-            -o publish/win-x64
+            -p:Version=$env:VERSION `
+            -o publish
 
-      - name: Rename exe with version
-        id: pkg
+      # The previous release's package, so pack can build a delta against it. release-please
+      # left this release as a draft, which the download skips, so it finds the previous one.
+      - name: Download previous release
+        run: vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN -o Releases
+
+      - name: Pack installer
         shell: pwsh
         run: |
-          $exe = "Centaur-${{ needs.release-please.outputs.version }}-win-x64.exe"
-          Move-Item publish/win-x64/Centaur.App.exe $exe
-          "asset=$exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          vpk pack `
+            --packId Centaur `
+            --packVersion $env:VERSION `
+            --packDir publish `
+            --mainExe Centaur.App.exe `
+            --icon src/Centaur.App/Assets/centaur.ico `
+            --packTitle Centaur `
+            -o Releases
 
-      - name: Upload asset to release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.release-please.outputs.tag }}
-          files: ${{ steps.pkg.outputs.asset }}
+      # Merges into release-please's draft, adding Setup.exe, the packages and the update feed,
+      # and only then publishes it - so no client ever sees a release without its feed.
+      - name: Upload and publish release
+        run: vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --tag $env:TAG --merge --publish -o Releases

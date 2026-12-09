@@ -50,7 +50,19 @@ Centaur is a modern terminal emulator built for speed. It uses GPU-accelerated r
 
 ## Installation
 
-Download the latest release from the [Releases](https://github.com/Artmann/Centaur/releases) page.
+Download `Centaur-win-Setup.exe` from the [latest release](https://github.com/Artmann/Centaur/releases/latest)
+and run it. It installs Centaur for your user account, with no administrator prompt, and adds
+a desktop and Start menu shortcut.
+
+The installer is not code-signed yet, so Windows SmartScreen may warn that it is from an
+unknown publisher. Choose "More info" and then "Run anyway".
+
+Centaur keeps itself up to date. While it is open it checks for a new release every few hours
+and downloads it in the background. The update is installed the next time you start Centaur
+with no other Centaur window open, so it never closes a terminal you are using. Your tabs,
+history and settings carry over.
+
+To uninstall, use "Installed apps" in Windows Settings.
 
 ## Building from source
 
