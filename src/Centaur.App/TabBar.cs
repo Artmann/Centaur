@@ -12,6 +12,9 @@ public class TabBar : Control
     readonly ScrollViewer scrollViewer;
     readonly TabDragController drag;
 
+    bool suppressed;
+    int tabCount;
+
     public event Action<int>? TabSelected;
     public event Action? NewTabRequested;
     public event Action<int>? TabClosed;
@@ -53,9 +56,22 @@ public class TabBar : Control
         LogicalChildren.Add(container);
     }
 
+    /// <summary>
+    /// Hides the strip however many tabs there are. The settings page takes the title bar over
+    /// while it is open, and the strip has to stay gone across the <see cref="Update"/> calls
+    /// that keep arriving behind it - a pane exiting, a title changing - each of which would
+    /// otherwise restore it from its own tab count.
+    /// </summary>
+    public void Suppress(bool suppress)
+    {
+        suppressed = suppress;
+        ApplyVisibility();
+    }
+
     public void Update(IReadOnlyList<TabItem> tabs, int activeId)
     {
-        IsVisible = tabs.Count > 1;
+        tabCount = tabs.Count;
+        ApplyVisibility();
 
         tabsPanel.Children.Clear();
 
@@ -64,6 +80,10 @@ public class TabBar : Control
             tabsPanel.Children.Add(CreateTabButton(tab, tab.Id == activeId));
         }
     }
+
+    /// <summary>A single tab names itself in its own pane, so the strip carries nothing a
+    /// second tab does not; suppression is the settings page asking for the same silence.</summary>
+    void ApplyVisibility() => IsVisible = !suppressed && tabCount > 1;
 
     Panel CreateTabButton(TabItem tab, bool isActive)
     {

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -97,6 +98,36 @@ public class SettingsPageTests : TempDirectory
     }
 
     [AvaloniaFact]
+    public void The_close_button_asks_to_be_closed()
+    {
+        var (page, _, window) = CreatePage();
+        var closed = 0;
+        page.CloseRequested += () => closed++;
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        Click(CloseButton(page), window);
+
+        Assert.Equal(1, closed);
+    }
+
+    [AvaloniaFact]
+    public void Space_on_the_close_button_asks_to_be_closed()
+    {
+        var (page, _, _) = CreatePage();
+        var closed = 0;
+        page.CloseRequested += () => closed++;
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        // The way out used to carry a visible "Esc" hint beside it. A glyph cannot say that, so
+        // the least it can do is answer the keyboard like every other affordance on the page.
+        Press(CloseButton(page), Key.Space);
+
+        Assert.Equal(1, closed);
+    }
+
+    [AvaloniaFact]
     public void Picking_a_theme_writes_it_through_and_announces_it()
     {
         var (page, settings, window) = CreatePage();
@@ -147,17 +178,69 @@ public class SettingsPageTests : TempDirectory
     }
 
     [AvaloniaFact]
-    public void A_section_with_one_row_drops_the_heading_that_would_repeat_it()
+    public void Every_section_names_itself()
     {
         var (page, _, window) = CreatePage();
         page.Show();
         Dispatcher.UIThread.RunJobs();
         Click(NavEntry(page, "Appearance"), window);
 
-        // Theme is the tab's only theme row, so a "Theme" heading would sit directly on top of a
-        // row titled "Theme". Cursor has two rows and so still needs naming.
-        Assert.DoesNotContain("Theme", Headings(page));
+        // Theme holds one row, and its heading repeats that row's title. It is still drawn: the
+        // heading and the rule under it are the only thing grouping rows now that the cards are
+        // gone, so a section without one is a row floating off the end of the section above.
+        Assert.Contains("Theme", Headings(page));
         Assert.Contains("Cursor", Headings(page));
+    }
+
+    [AvaloniaFact]
+    public void Every_framed_editor_is_the_same_height()
+    {
+        var (page, _, window) = CreatePage();
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+        Click(NavEntry(page, "Appearance"), window);
+
+        // The right-hand column is read as one column, so a stepper standing two pixels shorter
+        // than the segmented control above it reads as a mistake rather than as a difference.
+        // One height for everything that wears the frame is what makes them a family.
+        var heights = Editors(page).Select(editor => editor.Bounds.Height).Distinct().ToArray();
+
+        Assert.NotEmpty(heights);
+        Assert.Single(heights);
+    }
+
+    [AvaloniaFact]
+    public void A_theme_swatch_is_a_chip_rather_than_a_radio()
+    {
+        var (page, _, window) = CreatePage();
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+        Click(NavEntry(page, "Appearance"), window);
+
+        // A ringed circle with a dot in it is the universal drawing of a radio button, so four
+        // of them in a row read as four chosen options rather than as four palettes. The chip
+        // has to be a rounded square for the segment around it to be what says which is chosen.
+        var swatch = Swatch(page, "Mocha");
+
+        Assert.True(
+            swatch.CornerRadius.TopLeft < swatch.Height / 2,
+            $"the swatch is {swatch.CornerRadius.TopLeft} round on a {swatch.Height}px box, "
+                + "which draws a circle"
+        );
+    }
+
+    [AvaloniaFact]
+    public void A_radio_sits_on_its_label_rather_than_between_its_two_lines()
+    {
+        var (page, _, _) = CreatePage();
+        page.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        // Centred on the row, the dot lands in the gap between the option's name and the line
+        // explaining it, pointing at neither. A radio belongs on the line it marks.
+        var radio = Radio(page, "Home folder");
+
+        Assert.Equal(VerticalAlignment.Top, radio.VerticalAlignment);
     }
 
     [AvaloniaFact]
@@ -298,11 +381,34 @@ public class SettingsPageTests : TempDirectory
 
     static SettingsButton NavEntry(SettingsPage page, string name) => Chip(page, name);
 
+    /// <summary>The page's own way out, found by its tag: it holds a glyph rather than a word,
+    /// so there is no label to look it up by.</summary>
+    static SettingsButton CloseButton(SettingsPage page) =>
+        page.GetVisualDescendants()
+            .OfType<SettingsButton>()
+            .Single(b => (b.Tag as string) == SettingsControls.CloseButtonTag);
+
     static SettingsButton Segment(SettingsPage page, string label) => Chip(page, label);
 
     /// <summary>The frame around the segment reading <paramref name="label"/> - the one tab stop
     /// the whole segmented control gets, and so the thing the arrow keys are sent to.</summary>
     static SettingsButton Group(SettingsPage page, string label) => Chips(page, label)[0];
+
+    /// <summary>Every editor wearing the shared frame - the segmented controls and the steppers.
+    /// Found by tag, because the two are different control types that only look alike.</summary>
+    static Border[] Editors(SettingsPage page) =>
+        page.GetVisualDescendants()
+            .OfType<Border>()
+            .Where(b => (b.Tag as string) == SettingsControls.EditorTag)
+            .ToArray();
+
+    /// <summary>The mark in front of a theme segment's label.</summary>
+    static Border Swatch(SettingsPage page, string theme) =>
+        (Border)((StackPanel)Segment(page, theme).Child!).Children[0];
+
+    /// <summary>The dot in front of a starting-directory option.</summary>
+    static Border Radio(SettingsPage page, string option) =>
+        (Border)((StackPanel)Chip(page, option).Child!).Children[0];
 
     /// <summary>The switch, found by its knob: it is the one affordance on the page whose child
     /// is a shape rather than a word, which is the whole reason it needs a row title to read.</summary>

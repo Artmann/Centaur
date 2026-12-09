@@ -63,6 +63,25 @@ public class TabBarTests
         Assert.True(Label(chip, "Terminal 1").IsVisible);
     }
 
+    [AvaloniaFact]
+    public void Suppressing_the_strip_outlasts_the_next_update()
+    {
+        var (bar, _) = CreateBar();
+        Assert.True(bar.IsVisible);
+
+        bar.Suppress(true);
+        Assert.False(bar.IsVisible);
+
+        // Tabs keep changing behind an open settings page - a pane exits, a title arrives - and
+        // every one of those calls Update. Without the flag outlasting them, the strip would
+        // paint itself back over the page.
+        bar.Update(TwoTabs(), activeId: 1);
+        Assert.False(bar.IsVisible);
+
+        bar.Suppress(false);
+        Assert.True(bar.IsVisible);
+    }
+
     /// <summary>A strip with the first tab's editor already open, plus the list the renames
     /// it reports land in.</summary>
     static (Panel Chip, TextBox Editor, List<(int Id, string Title)> Renames) StartRename()
@@ -90,27 +109,27 @@ public class TabBarTests
         };
         window.Show();
 
-        bar.Update(
-            [
-                new TabItem
-                {
-                    Id = 1,
-                    Title = "Terminal 1",
-                    Panes = FakePaneTerminal.BuildTree().tree,
-                },
-                new TabItem
-                {
-                    Id = 2,
-                    Title = "Terminal 2",
-                    Panes = FakePaneTerminal.BuildTree().tree,
-                },
-            ],
-            activeId: 1
-        );
+        bar.Update(TwoTabs(), activeId: 1);
         Dispatcher.UIThread.RunJobs();
 
         return (bar, window);
     }
+
+    static TabItem[] TwoTabs() =>
+        [
+            new TabItem
+            {
+                Id = 1,
+                Title = "Terminal 1",
+                Panes = FakePaneTerminal.BuildTree().tree,
+            },
+            new TabItem
+            {
+                Id = 2,
+                Title = "Terminal 2",
+                Panes = FakePaneTerminal.BuildTree().tree,
+            },
+        ];
 
     static void Press(TabBar bar, Window window, string title, int clickCount)
     {

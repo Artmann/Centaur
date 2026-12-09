@@ -19,8 +19,10 @@ everything automatically.
 
 ## Behavior
 
-- **Ctrl+,** opens a page that covers the terminal area. The tab strip and the caption buttons
-  stay live above it. **Ctrl+,** again or **Escape** closes it.
+- **Ctrl+,** opens a page that covers the terminal area. The tab strip hides while it is open and
+  the title bar says `Settings` in its place; the caption buttons stay live. **Ctrl+,** again,
+  **Escape**, or the `✕` in the page's top-right corner closes it, and the strip and the
+  `Centaur` title come back.
 - A sidebar picks between **General** and **Appearance**. A search box spans both.
 - Typing in search filters rows across *both* tabs, and each result group is headed
   `TAB · SECTION` so the tab a match came from is visible. The sidebar highlight clears while a
@@ -75,7 +77,7 @@ made every row match everything.
 | `Settings/SettingsPage.cs` | Chrome: header, search box, sidebar host, scrolling content, `Show`/`Hide`, `ApplyTheme` |
 | `Settings/SettingsNav.cs` | Sidebar tab list, selection visual, `TabSelected` |
 | `Settings/SettingsSearch.cs` | `FuzzyMatcher` over descriptors; filtered and ranked ids |
-| `Settings/SettingsControls.cs` | Section, card and row factories, plus the segmented control and switch |
+| `Settings/SettingsControls.cs` | Section header and row factories, plus the segmented control and switch |
 | `Settings/SettingsButton.cs` | The one focusable, hoverable surface every affordance on the page is built from |
 | `Settings/NumberEditor.cs` | The stepper: a typed, clamped, unit-carrying number with a step at each end |
 | `Settings/StartDirectoryEditor.cs` | The old `StartDirectorySection`, reshaped as one descriptor's bespoke editor |
@@ -90,6 +92,13 @@ fixes the z-order and `TabManager` adding new tab roots can never land on top of
 `UpdateContentMargin()` sets `settingsHost.Margin` alongside `contentPanel.Margin`, so the page
 covers the terminal area and nothing else. `Ctrl+,` moved from the per-pane shortcut table to
 `MainWindow.OnPreviewKeyDown`, because the page is window-level.
+
+The title bar goes with it. `ShowSettingsChrome(bool)` calls `TabBar.Suppress`, shows the
+`windowTitle` label the strip normally covers, and sets `Window.Title`, so the taskbar names the
+page too. The suppression flag is needed because `TabBar.Update` sets `IsVisible` from its own tab
+count, and a pane exiting or a title changing behind the page would otherwise put the strip back.
+Hiding it frees no vertical space - the strip sits *inside* the 36px title bar - so the margin is
+the same either way.
 
 Focus moves to the search box on open through
 `Dispatcher.UIThread.Post(..., DispatcherPriority.Input)`. A synchronous `Focus()` right after
@@ -191,11 +200,20 @@ and a `TextBlock`, and each takes its colours from `OverlayTheme` directly.
 **A page has to stop looking like the terminal.** The first cut rendered every label in the
 terminal's monospace, which made a settings page read as terminal output. The labels moved to
 `OverlayControls.UiFont`, and only the two boxes that hold code — the shell command and the folder
-path — stayed monospace. The rows then grouped into one rounded card per section, ruled between
-rows and headed by a small dim sentence-case label, which is the shape desktop settings pages have
-settled on. `OverlayTheme.Card` and `Hairline` are blended from the background towards the
-foreground rather than picked from the palette, so the same formula lightens the card on a dark
-theme and darkens it on a light one.
+path — stayed monospace. The rows then grouped into sections, each a small dim sentence-case label
+with a hairline under it, the rows beneath separated by whitespace alone. The first cut wrapped
+each section in a rounded card; that was more chrome than the page needed, and the header and its
+rule group rows just as well with nothing drawn around them. Because the rule is now the only
+grouping, a section holding one row keeps its heading even where that repeats the row's own title.
+`OverlayTheme.Card` and `Hairline` are blended from the background towards the foreground rather
+than picked from the palette, so the same formula lightens the sidebar on a dark theme and darkens
+it on a light one.
+
+The column is centred rather than pinned against the sidebar, and capped at 720px, so a maximised
+window neither leaves a wide empty gutter nor runs a row's description out to a paragraph. The way
+out is an `✕` in the page's top-right corner, where a window puts the thing that dismisses it,
+rather than the `← Back` row the sidebar started with — a phone idiom on a desktop window. It sits
+outside the `ScrollViewer`, so it cannot scroll away, and last in the tab order.
 
 **One affordance, not twelve call sites.** Every control on the first cut was a bare `Border` with
 a `PointerPressed` handler. A `Border` is not focusable in Avalonia, so none of them had a tab

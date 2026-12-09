@@ -93,6 +93,9 @@ public partial class MainWindow : Window
     /// <summary>The custom title bar: drag to move, double-click and the three buttons.</summary>
     void WireTitleBar()
     {
+        // Set here rather than in the markup so the page and its title name one font stack.
+        windowTitle.FontFamily = OverlayControls.UiFont;
+
         titleBar.PointerPressed += (_, e) =>
         {
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
@@ -164,7 +167,20 @@ public partial class MainWindow : Window
         }
 
         host.Events.Publish(new SettingsRequestedEvent());
+        ShowSettingsChrome(true);
         settingsPage.Show();
+    }
+
+    /// <summary>
+    /// The title bar belongs to the page while it is open. The terminal's tabs have nothing to do
+    /// with what is on screen, and with the strip gone the row would say nothing at all - so the
+    /// window names itself instead, in the taskbar as well as above the page.
+    /// </summary>
+    void ShowSettingsChrome(bool open)
+    {
+        tabBar.Suppress(open);
+        windowTitle.IsVisible = open;
+        Title = open ? "Settings" : "Centaur";
     }
 
     SettingsPage CreateSettingsPage()
@@ -178,6 +194,7 @@ public partial class MainWindow : Window
     void CloseSettings()
     {
         settingsPage?.Hide();
+        ShowSettingsChrome(false);
 
         // The page took the keyboard when it opened, so it has to give it back - otherwise the
         // terminal behind it silently ignores everything typed next.
@@ -259,8 +276,9 @@ public partial class MainWindow : Window
 
         contentPanel.Margin = content;
 
-        // The page covers the terminal area exactly, leaving the tab strip and the caption
-        // buttons live above it.
+        // The page covers the terminal area exactly. The tab strip hides while it is open, but
+        // the strip sits inside the title bar rather than below it, so the top of the page is
+        // the same either way.
         settingsHost.Margin = content;
     }
 

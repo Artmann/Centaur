@@ -56,6 +56,9 @@ Preconditions:
 - **A single tab shows no tab strip.** After `launch` the window has one tab and no labels at
   all - the strip appears with the second tab. An absent `Terminal 1` label at baseline is
   correct, not a failure to render.
+- **An open settings page also hides the strip**, however many tabs there are, and puts
+  `Settings` in the title bar in its place (see `settings.md`). Close the page before reading the
+  strip for anything.
 - A new tab's shell takes a couple of seconds to print its banner. Screenshotting sooner
   captures an empty pane and reads as a broken tab.
 - A new tab does not inherit keyboard focus from the old one in every path. If typing lands

@@ -120,8 +120,14 @@ The codebase uses an **ExtensionHost** (`Centaur.Core.Hosting`) to manage compon
   `CreateUiLabel`, because the terminal's monospace makes an application surface read as terminal
   output. Only the two boxes that hold code - the shell command and the folder path - stay mono
 - `OverlayTheme.Card` and `Hairline` are blended from the background **towards the foreground**
-  rather than taken from the palette, so one formula lightens the card on a dark theme and darkens
-  it on a light one. Rows are grouped into a card per section, ruled by each row's own top border
+  rather than taken from the palette, so one formula lightens the sidebar on a dark theme and
+  darkens it on a light one. A section is a dim header over a `Hairline` rule, with its rows
+  beneath separated by whitespace - no card, no per-row border - so **every section keeps its
+  heading**, single-row ones included: the header and its rule are the only thing grouping rows
+- The page owns the title bar while it is open: `MainWindow.ShowSettingsChrome` calls
+  `TabBar.Suppress`, shows the `windowTitle` label and sets `Window.Title` to `Settings`. The
+  strip needs a suppression flag of its own because `TabBar.Update` recomputes `IsVisible` from
+  its tab count, and a pane exiting behind the page would otherwise bring the strip back
 - Cells store resolved `uint` ARGB colours, not palette indices, so a theme change needs an
   explicit recolour pass over both screens and the scrollback (`TerminalSurface.SetTheme`).
   Without it, text already on screen keeps the old palette

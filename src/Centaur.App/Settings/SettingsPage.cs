@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Centaur.Core.Terminal;
+using Shapes = Avalonia.Controls.Shapes;
 
 namespace Centaur.App;
 
@@ -19,8 +20,10 @@ namespace Centaur.App;
 /// window had one settings card per pane, each covering half the screen.
 ///
 /// The layout is the one desktop settings pages have settled on - a full-height sidebar holding
-/// the way out, the search and the tabs, and a scrolling column of grouped cards beside it - so
-/// that it reads as an application surface rather than as terminal output.
+/// the search and the tabs, a centred scrolling column of named sections beside it, and the way
+/// out in the top-right corner - so that it reads as an application surface rather than as
+/// terminal output. While it is open the window hides its tab strip and calls itself Settings,
+/// because the tabs belong to the terminal underneath and say nothing about what is on screen.
 /// </summary>
 sealed class SettingsPage : UserControl
 {
@@ -29,10 +32,8 @@ sealed class SettingsPage : UserControl
     readonly TextBox searchBox;
     readonly StackPanel content = new();
     readonly TextBlock title;
-    readonly TextBlock backLabel;
-    readonly TextBlock backArrow;
-    readonly TextBlock hint;
-    readonly SettingsButton backButton = new();
+    readonly Shapes.Path closeGlyph;
+    readonly SettingsButton closeButton = new();
     readonly Border sidebar;
 
     OverlayTheme colors;
@@ -45,9 +46,7 @@ sealed class SettingsPage : UserControl
         title = OverlayControls.CreateUiLabel("General", 20, FontWeight.SemiBold);
         title.Margin = new Thickness(0, 0, 0, 20);
 
-        backArrow = OverlayControls.CreateUiLabel("←", 13);
-        backLabel = OverlayControls.CreateUiLabel("Back", 13);
-        hint = OverlayControls.CreateUiLabel("Esc", 11);
+        closeGlyph = BuildCloseButton();
 
         searchBox = CreateSearchBox();
         SettingsControls.FocusOutline(searchBox, () => colors);
@@ -117,46 +116,55 @@ sealed class SettingsPage : UserControl
         return box;
     }
 
-    /// <summary>The way out, the search and the tabs, stacked down the left the way every
-    /// settings page puts them.</summary>
+    /// <summary>The search and the tabs, stacked down the left the way every settings page puts
+    /// them. The way out is not among them: it is an <c>✕</c> in the page's own top-right
+    /// corner, where a window puts the thing that dismisses it.</summary>
     StackPanel BuildSidebar()
     {
-        var back = new DockPanel { Margin = new Thickness(2, 0) };
-        var arrow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        arrow.Children.Add(backArrow);
-        arrow.Children.Add(backLabel);
-
-        hint.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(hint, Dock.Right);
-        back.Children.Add(hint);
-        back.Children.Add(arrow);
-
-        backButton.Child = back;
-        backButton.Padding = new Thickness(6, 6);
-        backButton.CornerRadius = new CornerRadius(6);
-        backButton.Activated += () => CloseRequested?.Invoke();
-
         var panel = new StackPanel();
-        panel.Children.Add(backButton);
         panel.Children.Add(searchBox);
         panel.Children.Add(nav.View);
         return panel;
+    }
+
+    /// <summary>The way out. The same mark the window's own close button draws, so the two read
+    /// as the same gesture at two scales, and the shortcut the sidebar used to print sits in its
+    /// tooltip instead.</summary>
+    Shapes.Path BuildCloseButton()
+    {
+        var glyph = new Shapes.Path
+        {
+            Data = Geometry.Parse("M0,0 L10,10 M10,0 L0,10"),
+            StrokeThickness = 1,
+            Width = 10,
+            Height = 10,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        closeButton.Child = glyph;
+        closeButton.Width = 28;
+        closeButton.Height = 28;
+        closeButton.CornerRadius = new CornerRadius(6);
+        closeButton.Tag = SettingsControls.CloseButtonTag;
+        closeButton.Activated += () => CloseRequested?.Invoke();
+        ToolTip.SetTip(closeButton, "Close settings (Esc)");
+        return glyph;
     }
 
     DockPanel BuildLayout()
     {
         // Capped rather than left to fill: a row whose description runs the full width of a
         // maximised window is a paragraph, not a caption.
-        var column = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        var column = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
         column.Children.Add(title);
         column.Children.Add(content);
 
         var host = new Border { Child = column, Padding = new Thickness(32, 26, 32, 36) };
 
-        // Measured rather than expressed as Stretch plus MaxWidth, which centres the column on a
-        // wide screen: the page's content would drift away from the sidebar it belongs to, and
-        // the heading would stop lining up with anything. Sizing the column explicitly holds it
-        // against the left edge and still stops it growing into a paragraph.
+        // Measured rather than expressed as Stretch plus MaxWidth, because a StackPanel hands its
+        // children the width it was given and Stretch would leave the rows full-bleed inside a
+        // centred column. Sizing it explicitly is what makes the cap real.
         host.SizeChanged += (_, e) => column.Width = Math.Clamp(e.NewSize.Width - 64, 0, 720);
 
         var scroller = new ScrollViewer
@@ -165,10 +173,20 @@ sealed class SettingsPage : UserControl
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
 
+        // Outside the scroller, so the way out does not scroll away from a long tab; added after
+        // it, because the scroller fills the panel and would otherwise draw over the button.
+        closeButton.HorizontalAlignment = HorizontalAlignment.Right;
+        closeButton.VerticalAlignment = VerticalAlignment.Top;
+        closeButton.Margin = new Thickness(0, 12, 12, 0);
+
+        var page = new Panel();
+        page.Children.Add(scroller);
+        page.Children.Add(closeButton);
+
         var layout = new DockPanel();
         DockPanel.SetDock(sidebar, Dock.Left);
         layout.Children.Add(sidebar);
-        layout.Children.Add(scroller);
+        layout.Children.Add(page);
         return layout;
     }
 
@@ -227,13 +245,11 @@ sealed class SettingsPage : UserControl
     {
         Background = colors.Surface;
         title.Foreground = colors.Foreground;
-        backArrow.Foreground = colors.Dim;
-        backLabel.Foreground = colors.Foreground;
-        hint.Foreground = colors.Dim;
+        closeGlyph.Stroke = colors.Dim;
         sidebar.Background = colors.Card;
         sidebar.BorderBrush = colors.Hairline;
-        backButton.FocusBrush = colors.Accent;
-        backButton.SetFill(Brushes.Transparent, colors.Hover, colors.Press);
+        closeButton.FocusBrush = colors.Accent;
+        closeButton.SetFill(Brushes.Transparent, colors.Hover, colors.Press);
         SettingsControls.StyleBox(colors, searchBox);
     }
 
@@ -269,39 +285,38 @@ sealed class SettingsPage : UserControl
             Colors = colors,
         };
 
+        var first = true;
         foreach (var group in results.GroupBy(setting => (setting.Tab, setting.Section)))
         {
-            RenderGroup(group, context, searching);
+            RenderGroup(group, context, searching, first);
+            first = false;
         }
     }
 
-    /// <summary>One section heading and the card of rows beneath it.</summary>
+    /// <summary>One section heading, its rule, and the rows beneath them.</summary>
     void RenderGroup(
         IGrouping<(SettingsTab Tab, string Section), SettingDescriptor> group,
         SettingsContext context,
-        bool searching
+        bool searching,
+        bool first
     )
     {
-        var rows = group
-            .Select(setting =>
-                (Control)SettingsControls.Row(setting, setting.CreateEditor(context), colors)
-            )
-            .ToArray();
+        // While searching the heading carries the tab the match came from, which nothing else on
+        // the row does. Otherwise it is the section name alone - including over a section holding
+        // one row, where it repeats that row's title: the heading and its rule are all that
+        // groups rows now, so dropping it would leave the row hanging off the section above.
+        var heading = searching
+            ? $"{group.Key.Tab.Label()} · {group.Key.Section}"
+            : group.Key.Section;
 
-        // A heading above a lone row says the row's own title twice - "Theme" over "Theme". While
-        // searching it stays, because there it carries the tab the match came from, which nothing
-        // else on the row does.
-        if (searching)
-        {
-            var heading = $"{group.Key.Tab.Label()} · {group.Key.Section}";
-            content.Children.Add(SettingsControls.SectionHeader(heading, colors));
-        }
-        else if (rows.Length > 1)
-        {
-            content.Children.Add(SettingsControls.SectionHeader(group.Key.Section, colors));
-        }
+        content.Children.Add(SettingsControls.SectionHeader(heading, colors, first));
 
-        content.Children.Add(SettingsControls.Card(rows, colors));
+        foreach (var setting in group)
+        {
+            content.Children.Add(
+                SettingsControls.Row(setting, setting.CreateEditor(context), colors)
+            );
+        }
     }
 
     /// <summary>
