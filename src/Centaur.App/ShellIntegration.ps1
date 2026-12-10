@@ -27,10 +27,18 @@ function global:prompt {
             $global:__centaurLastId = $h.Id
         } elseif ($h -and $h.Id -ne $global:__centaurLastId) {
             $global:__centaurLastId = $h.Id
-            $t = [regex]::Replace($h.CommandLine, '[\\;\x00-\x1f]', {
-                if ($args[0].Value -eq '\') { '\\' } else { '\x{0:x2}' -f [int][char]$args[0].Value }
-            })
-            $s += "$e]633;E;$t$b"
+            # Skip what PSReadLine's handler keeps out of its file (secrets, by default).
+            $k = $true
+            try {
+                $f = (Get-PSReadLineOption).AddToHistoryHandler
+                if ($f) { $k = "$($f.Invoke($h.CommandLine))" -in 'True', 'MemoryAndFile' }
+            } catch {}
+            if ($k) {
+                $t = [regex]::Replace($h.CommandLine, '[\\;\x00-\x1f]', {
+                    if ($args[0].Value -eq '\') { '\\' } else { '\x{0:x2}' -f [int][char]$args[0].Value }
+                })
+                $s += "$e]633;E;$t$b"
+            }
         }
         if ($PWD.Provider.Name -eq 'FileSystem') {
             $p = $PWD.ProviderPath

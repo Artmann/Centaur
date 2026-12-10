@@ -163,6 +163,10 @@ Preconditions:
 - Only a bare `powershell`/`pwsh` shell command is integrated. A shell command with arguments
   (`powershell.exe -NoLogo`) or another shell (`cmd.exe`) runs without integration: it records
   from the submitted line, tracks `cd` off that line, and shows no empty-prompt ghost.
+- An integrated pane does not record a command PSReadLine's `AddToHistoryHandler` keeps out of
+  its own file. Under PSReadLine 2.2 or later the default handler does that to lines that look
+  like they hold a secret (`password`, `token`, `apikey`, `secret`...), so a recipe command
+  containing one of those words is never recorded or suggested - which is correct.
 - Only a pane launched with the integration script takes its folder from OSC 7. In a plain
   shell (`cmd.exe`, `powershell.exe -NoLogo`) an OSC 7 sent by something running inside it -
   `wsl`, `ssh`, an editor - is ignored, and the pane keeps tracking `cd` off the submitted line.

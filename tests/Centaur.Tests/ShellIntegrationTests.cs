@@ -140,6 +140,31 @@ public class ShellIntegrationTests : TempDirectory
         Assert.Contains("E:echo 'a;b' 'c\\d'", shell.Reports);
     }
 
+    /// <summary>PSReadLine keeps a line its AddToHistoryHandler rejects out of its history file
+    /// - by default, lines that look like they hold a secret. Centaur must not save them either.
+    /// The handler may answer with a bool or an AddToHistoryOption.</summary>
+    [PowerShellTheory]
+    [InlineData("$l -notmatch 'secret'")]
+    [InlineData("if ($l -match 'secret') { 'MemoryOnly' } else { 'MemoryAndFile' }")]
+    public async Task Integration_RespectsAddToHistoryHandler(string handlerBody)
+    {
+        await using var shell = await IntegratedShell.StartAsync(TempDir, ShellIntegration.Script);
+        await shell.WaitFor(r => r.Count(x => x == "B") == 1);
+
+        await shell.Write(
+            "Set-PSReadLineOption -AddToHistoryHandler { param($l) " + handlerBody + " }\r"
+        );
+        await shell.WaitFor(r => r.Count(x => x == "B") == 2);
+        await shell.Write("echo secret1\r");
+        await shell.WaitFor(r => r.Count(x => x == "B") == 3);
+        await shell.Write("echo visible\r");
+        await shell.WaitFor(r => r.Contains("E:echo visible"));
+
+        var reports = shell.Reports;
+        Assert.DoesNotContain("E:echo secret1", reports);
+        Assert.Contains(reports, x => x.StartsWith("7:", StringComparison.Ordinal));
+    }
+
     [PowerShellFact]
     public async Task Integration_KeepsUserPrompt()
     {
