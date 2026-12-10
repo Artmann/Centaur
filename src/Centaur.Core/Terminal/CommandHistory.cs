@@ -1,29 +1,116 @@
+using System.Text.Json;
+
 namespace Centaur.Core.Terminal;
 
 public class CommandHistory
 {
-    readonly List<string> commands = [];
-    readonly JsonFileStore<List<string>> store;
-    const int maxEntries = 1000;
+    const int maxEntries = 5000;
 
-    public CommandHistory(string? filePath = null, Action<Exception>? onError = null)
+    readonly object gate = new();
+    readonly List<HistoryEntry> entries = [];
+    readonly JsonFileStore<HistoryDocument> store;
+    readonly string? filePath;
+    readonly Action<Exception>? onError;
+    readonly Func<DateTime> clock;
+    bool importedPowerShellHistory;
+
+    public CommandHistory(
+        string? filePath = null,
+        Action<Exception>? onError = null,
+        Func<DateTime>? clock = null
+    )
     {
-        store = new JsonFileStore<List<string>>(filePath, onError: onError);
+        this.filePath = filePath;
+        this.onError = onError;
+        this.clock = clock ?? (() => DateTime.UtcNow);
+        store = new JsonFileStore<HistoryDocument>(filePath, onError: onError);
     }
 
-    public void Add(string command)
+    public bool ImportedPowerShellHistory
+    {
+        get
+        {
+            lock (gate)
+            {
+                return importedPowerShellHistory;
+            }
+        }
+        set
+        {
+            lock (gate)
+            {
+                importedPowerShellHistory = value;
+            }
+        }
+    }
+
+    public IReadOnlyList<HistoryEntry> Entries
+    {
+        get
+        {
+            lock (gate)
+            {
+                return entries.ToList();
+            }
+        }
+    }
+
+    public static string? NormalizeDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        string full;
+        try
+        {
+            full = Path.GetFullPath(path.Trim().Replace('/', '\\'));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+
+        var root = Path.GetPathRoot(full);
+        if (root != null && root.Length >= full.Length)
+        {
+            return full;
+        }
+
+        return full.TrimEnd('\\', '/');
+    }
+
+    public void Record(string command, string? directory)
     {
         if (string.IsNullOrWhiteSpace(command))
         {
             return;
         }
 
-        commands.RemoveAll(c => c.Equals(command, StringComparison.OrdinalIgnoreCase));
-        commands.Add(command);
+        var folder = NormalizeDirectory(directory);
+        var now = clock();
 
-        if (commands.Count > maxEntries)
+        lock (gate)
         {
-            commands.RemoveAt(0);
+            var index = entries.FindIndex(e => sameKey(e, command, folder));
+            if (index >= 0)
+            {
+                var existing = entries[index];
+                entries[index] = existing with
+                {
+                    Command = command,
+                    Count = existing.Count + 1,
+                    LastUsed = now,
+                };
+                return;
+            }
+
+            entries.Add(new HistoryEntry(command, folder, 1, now));
+            if (entries.Count > maxEntries)
+            {
+                evictLowestScore(now);
+            }
         }
     }
 
@@ -34,27 +121,141 @@ public class CommandHistory
             return null;
         }
 
-        return commands.LastOrDefault(c =>
-            c.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && c.Length > prefix.Length
-        );
+        lock (gate)
+        {
+            string? best = null;
+            var bestTime = DateTime.MinValue;
+            foreach (var entry in entries)
+            {
+                if (
+                    entry.Command.Length > prefix.Length
+                    && entry.Command.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && entry.LastUsed >= bestTime
+                )
+                {
+                    best = entry.Command;
+                    bestTime = entry.LastUsed;
+                }
+            }
+
+            return best;
+        }
     }
 
-    public IReadOnlyList<string> GetAll() => commands.AsReadOnly();
+    public IReadOnlyList<string> GetAll()
+    {
+        lock (gate)
+        {
+            var newest = new Dictionary<string, (string Command, DateTime LastUsed)>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            foreach (var entry in entries)
+            {
+                if (
+                    !newest.TryGetValue(entry.Command, out var seen)
+                    || entry.LastUsed >= seen.LastUsed
+                )
+                {
+                    newest[entry.Command] = (entry.Command, entry.LastUsed);
+                }
+            }
+
+            return newest.Values.OrderBy(v => v.LastUsed).Select(v => v.Command).ToList();
+        }
+    }
 
     public void Load()
     {
-        var loaded = store.Load();
-        if (loaded == null)
+        if (filePath == null || !File.Exists(filePath))
         {
             return;
         }
 
-        commands.Clear();
-        commands.AddRange(loaded);
+        try
+        {
+            using var stream = File.OpenRead(filePath);
+            using var doc = JsonDocument.Parse(stream);
+            var (loaded, imported) = parse(doc.RootElement);
+
+            lock (gate)
+            {
+                entries.Clear();
+                entries.AddRange(loaded);
+                importedPowerShellHistory = imported;
+            }
+        }
+        catch (Exception ex)
+        {
+            lock (gate)
+            {
+                entries.Clear();
+                importedPowerShellHistory = false;
+            }
+
+            onError?.Invoke(ex);
+        }
     }
 
     public void Save()
     {
-        store.Save(commands);
+        HistoryDocument document;
+        lock (gate)
+        {
+            document = new HistoryDocument
+            {
+                Entries = entries.ToList(),
+                ImportedPowerShellHistory = importedPowerShellHistory,
+            };
+        }
+
+        store.Save(document);
+    }
+
+    (List<HistoryEntry> Entries, bool Imported) parse(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Array)
+        {
+            var document = root.Deserialize<HistoryDocument>();
+            return ([.. document?.Entries ?? []], document?.ImportedPowerShellHistory ?? false);
+        }
+
+        // The pre-folder format was a bare list of commands, oldest first.
+        var commands = root.Deserialize<List<string>>() ?? [];
+        var now = clock();
+        var migrated = new List<HistoryEntry>();
+        for (var i = 0; i < commands.Count; i++)
+        {
+            migrated.Add(
+                new HistoryEntry(commands[i], null, 1, now.AddSeconds(i - commands.Count))
+            );
+        }
+
+        return (migrated, false);
+    }
+
+    static bool sameKey(HistoryEntry entry, string command, string? folder) =>
+        entry.Command.Equals(command, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(entry.Directory, folder, StringComparison.OrdinalIgnoreCase);
+
+    // Frequency decayed by age, so a once-run command from a year ago goes before a fresh one.
+    void evictLowestScore(DateTime now)
+    {
+        var victim = -1;
+        var lowest = double.MaxValue;
+        for (var i = 0; i < entries.Count - 1; i++)
+        {
+            var ageDays = Math.Max(0, (now - entries[i].LastUsed).TotalDays);
+            var score = entries[i].Count / (1 + ageDays);
+            if (score < lowest)
+            {
+                lowest = score;
+                victim = i;
+            }
+        }
+
+        if (victim >= 0)
+        {
+            entries.RemoveAt(victim);
+        }
     }
 }

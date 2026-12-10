@@ -57,7 +57,7 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
             return;
         }
 
-        history.Add(command.Trim());
+        history.Record(command.Trim(), null);
 
         try
         {
