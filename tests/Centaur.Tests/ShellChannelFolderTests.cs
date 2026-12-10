@@ -39,7 +39,8 @@ public class ShellChannelFolderTests : TempDirectory
             new SuggestionState(),
             parser,
             new object(),
-            () => { }
+            () => { },
+            () => shell.WorkingDirectory
         );
         var input = new TerminalInput(shell, suggestions, bus, parser);
 

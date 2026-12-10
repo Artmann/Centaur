@@ -343,7 +343,6 @@ public class SettingsPageTests : TempDirectory
         {
             Host = host,
             Notifications = new SilentNotifications(),
-            Suggestions = new SuggestionState(),
             CommandHistory = new CommandHistory(TempFile("history.json")),
             ReverseSearch = new ReverseSearchState(),
             Settings = settings,

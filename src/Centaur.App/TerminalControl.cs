@@ -32,6 +32,8 @@ public class TerminalControl : Control, IPaneTerminal
     readonly TerminalSurface surface;
 
     readonly ShellChannel shell;
+    // This pane's own ghost, so typing in one pane never moves the suggestion in another. Its
+    // prompt-end refresh rides the same dispatcher queue as the shell's folder reports.
     readonly InlineSuggestions suggestions;
     readonly TerminalInput input;
     readonly TerminalMouse mouse;
@@ -66,11 +68,16 @@ public class TerminalControl : Control, IPaneTerminal
         shell = CreateShell(settings, initialWorkingDirectory);
 
         suggestions = new InlineSuggestions(
-            services.Suggestions,
+            new SuggestionState(),
             surface.Parser,
             surface.BufferLock,
-            frames.MarkDirty
-        );
+            frames.MarkDirty,
+            () => shell.WorkingDirectory
+        )
+        {
+            Post = action => Dispatcher.UIThread.Post(action),
+        };
+        surface.Parser.Osc.PromptEnded += suggestions.NotePromptEnded;
         input = new TerminalInput(shell, suggestions, host.Events, surface.Parser);
         mouse = new TerminalMouse(surface, shell);
         clipboard = new TerminalClipboard(this, surface, shell, notifications, frames.MarkDirty);
@@ -394,7 +401,11 @@ public class TerminalControl : Control, IPaneTerminal
     public override void Render(DrawingContext context)
     {
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var overlays = host.GetProviders<IRenderOverlay>();
+        IReadOnlyList<IRenderOverlay> overlays =
+        [
+            .. host.GetProviders<IRenderOverlay>(),
+            suggestions.Overlay,
+        ];
 
         var snapStart = profiler.Enabled ? Stopwatch.GetTimestamp() : 0;
         var snapshot = surface.Snapshot(out var cursorVis);

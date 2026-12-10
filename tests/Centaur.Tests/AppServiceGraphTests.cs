@@ -48,6 +48,27 @@ public class AppServiceGraphTests
         {
             var host = provider.GetRequiredService<ExtensionHost>();
             Assert.NotNull(host.GetProvider<IThemeProvider>());
+            Assert.NotNull(host.GetProvider<ISuggestionProvider>());
+        });
+
+        Assert.True(
+            finished,
+            "Resolving the extension host did not finish within 10 seconds, which means the "
+                + "container is deadlocked on a dependency cycle."
+        );
+    }
+
+    /// <summary>Each pane owns its ghost, so there is no app-wide one to resolve: a shared
+    /// ghost would let typing in one pane move the suggestion drawn in another.</summary>
+    [Fact]
+    public void ServiceGraph_StillResolves()
+    {
+        var finished = ResolveWithDeadline(provider =>
+        {
+            provider.GetRequiredService<TerminalServices>();
+            Assert.Null(provider.GetService<SuggestionState>());
+            var host = provider.GetRequiredService<ExtensionHost>();
+            Assert.Empty(host.GetProviders<Centaur.Rendering.SuggestionOverlay>());
         });
 
         Assert.True(

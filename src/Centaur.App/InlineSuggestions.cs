@@ -1,5 +1,7 @@
+using Avalonia.Threading;
 using Centaur.Core.Hosting;
 using Centaur.Core.Terminal;
+using Centaur.Rendering;
 
 namespace Centaur.App;
 
@@ -7,10 +9,16 @@ namespace Centaur.App;
 /// The greyed-out completion shown ahead of the cursor, and the bookkeeping that decides when
 /// it is allowed to appear.
 ///
-/// The shell never tells us where its prompt ends, so we record the cursor column at the
-/// moment output stops arriving and treat everything typed after it as the user's input.
-/// That is also why suggestions stay off between pressing Enter and the next prompt landing:
-/// until then the cursor is somewhere in the command's own output.
+/// A shell without integration never tells us where its prompt ends, so we record the cursor
+/// column at the moment output stops arriving and treat everything typed after it as the
+/// user's input. That is also why suggestions stay off between pressing Enter and the next
+/// prompt landing: until then the cursor is somewhere in the command's own output.
+///
+/// An integrated shell marks the end of its prompt with OSC 133;B, and that is when the empty
+/// prompt gets a ghost of its own: the command most used in this pane's folder.
+///
+/// Each pane owns one of these and its own <see cref="SuggestionState"/>, so typing in one
+/// pane never moves the ghost drawn in another.
 ///
 /// Shares the pane's buffer lock, because reading the typed line means reading the live grid.
 /// </summary>
@@ -20,6 +28,7 @@ public sealed class InlineSuggestions
     readonly VtParser parser;
     readonly object bufferLock;
     readonly Action markDirty;
+    readonly Func<string?> directory;
 
     ISuggestionProvider? provider;
     int promptEndColumn;
@@ -27,18 +36,33 @@ public sealed class InlineSuggestions
     // True from Enter until the next prompt has finished being drawn.
     bool awaitingPrompt = true;
 
+    /// <param name="directory">The pane's folder, read on the UI thread.</param>
     public InlineSuggestions(
         SuggestionState state,
         VtParser parser,
         object bufferLock,
-        Action markDirty
+        Action markDirty,
+        Func<string?> directory
     )
     {
         this.state = state;
         this.parser = parser;
         this.bufferLock = bufferLock;
         this.markDirty = markDirty;
+        this.directory = directory;
+        Overlay = new SuggestionOverlay(state);
     }
+
+    /// <summary>Draws this pane's ghost, and only this pane's.</summary>
+    public SuggestionOverlay Overlay { get; }
+
+    /// <summary>
+    /// Runs an action on the UI thread, in posting order. It must be the same queue the
+    /// pane's folder reports go through - <c>Dispatcher.UIThread.Post</c>, as
+    /// <see cref="ShellReports"/> uses in the app - so a prompt's suggestion is computed after
+    /// that prompt's folder has been applied. Tests swap in a queue they drain themselves.
+    /// </summary>
+    public Action<Action> Post { get; init; } = action => Dispatcher.UIThread.Post(action);
 
     /// <summary>Where completions come from. Null disables suggestions entirely.</summary>
     public ISuggestionProvider? Provider
@@ -59,11 +83,38 @@ public sealed class InlineSuggestions
         }
     }
 
+    /// <summary>
+    /// OSC 133;B: an integrated shell has finished drawing its prompt. Raised on the PTY read
+    /// thread with the buffer lock held, so the cursor sits exactly where the prompt ends.
+    ///
+    /// The suggestion itself is computed on the UI thread. The OSC 7 for this same prompt came
+    /// earlier in the stream and was posted there already, but may not have run yet; reading
+    /// the folder here could rank against the folder the pane just left.
+    /// </summary>
+    public void NotePromptEnded()
+    {
+        promptEndColumn = parser.ActiveBuffer.cursorX;
+        awaitingPrompt = false;
+        Post(() => Refresh(null, allowEmptyInput: true));
+    }
+
     /// <summary>The user has typed; the prompt is behind us and the suggestion can update.</summary>
     public void NoteTypedText(string text)
     {
         awaitingPrompt = false;
-        Refresh(text);
+        Refresh(text, allowEmptyInput: false);
+    }
+
+    /// <summary>Up to <paramref name="limit"/> past commands that complete what is typed,
+    /// best first, ranked for this pane's folder.</summary>
+    public IReadOnlyList<string> Candidates(int limit)
+    {
+        if (provider == null)
+        {
+            return [];
+        }
+
+        return provider.GetSuggestions(ReadTypedInput(), directory(), limit);
     }
 
     /// <summary>A command was submitted, so wait for the next prompt before suggesting again.</summary>
@@ -118,7 +169,11 @@ public sealed class InlineSuggestions
     /// Text the user just typed that the shell has not echoed back yet, so it is not in the
     /// grid. It counts as input and shifts the ghost's column.
     /// </param>
-    void Refresh(string? appendedText)
+    /// <param name="allowEmptyInput">
+    /// Whether an empty line gets a suggestion. Only at a freshly marked prompt: there the
+    /// folder's usual command is offered, while a line emptied by typing stays bare.
+    /// </param>
+    void Refresh(string? appendedText, bool allowEmptyInput)
     {
         // No provider, or a full-screen program owns the display: nothing to complete.
         if (provider == null || parser.IsAlternateScreen || awaitingPrompt)
@@ -129,7 +184,7 @@ public sealed class InlineSuggestions
         }
 
         var input = ReadTypedInput() + appendedText;
-        var match = provider.GetSuggestion(input);
+        var match = Suggest(input, allowEmptyInput);
 
         if (match != null && match.Length > input.Length)
         {
@@ -142,6 +197,17 @@ public sealed class InlineSuggestions
         }
 
         markDirty();
+    }
+
+    string? Suggest(string input, bool allowEmptyInput)
+    {
+        if (provider == null || (string.IsNullOrWhiteSpace(input) && !allowEmptyInput))
+        {
+            return null;
+        }
+
+        var matches = provider.GetSuggestions(input, directory(), 1);
+        return matches.Count > 0 ? matches[0] : null;
     }
 
     // Where the ghost text starts. The shell has not echoed appendedText yet, so the cursor

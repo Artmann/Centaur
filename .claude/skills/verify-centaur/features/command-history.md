@@ -13,7 +13,13 @@ chosen command.
   shell's OSC 7 report at every prompt and records commands from the shell's OSC 633;E report;
   any other shell falls back to reading `cd` off the submitted line, relative to that pane.
 - `hist-share` makes a command typed in one pane visible to every other pane and tab.
-- `hist-suggest` shows the rest of a matching past command as ghost text while typing.
+- `hist-suggest` shows the rest of a matching past command as ghost text while typing, ranking
+  commands run in this pane's folder first, then its parent folders, then anywhere.
+- `hist-prompt` shows this folder's most-used command as ghost text at an empty prompt, as soon
+  as an integrated shell finishes drawing it. Only commands run in this folder or a parent of it
+  qualify; a folder with no history gets no ghost.
+- `hist-pane` keeps each pane's ghost its own: two split panes in different folders each show
+  their own suggestion, and typing in one never moves the other's.
 - `hist-accept` completes the line on `Tab`.
 - `hist-search` opens the reverse-search overlay on `Ctrl+R` and filters it by query.
 - `hist-run` runs the selected entry on Enter and closes the overlay.
@@ -59,10 +65,15 @@ Preconditions:
   then `& $c shot -Name 45-ghost`. The remainder of the past command is drawn dimmed after the
   caret. Run `& $c key -Combo tab` and `& $c shot -Name 46-ghost-accepted`; the dimmed text
   becomes real input on the line.
+- **See the empty-prompt suggestion.** After `'centaur-verified' | Set-Content marker.txt` has
+  run in `<run>/workdir`, press Enter on an empty line so a fresh prompt is drawn, then
+  `& $c shot -Name 47-prompt-ghost`. A whole command run in this folder - the most-used one,
+  which is the marker command when it is the only one - is drawn dimmed right after the
+  prompt, before anything is typed. `& $c key -Combo tab` accepts it like any other ghost.
 - **Confirm the folder was recorded.** In `<run>/workdir` run `mkdir sub` then `cd sub`, and
   read `& $c state`. The `cd sub` entry's `Directory` is `<run>/workdir`, the folder it ran in,
   not `<run>/workdir/sub` where the next prompt lands.
-- **Proof set.** `40-reverse-search.png` through `46-ghost-accepted.png`, the `state` dump of
+- **Proof set.** `40-reverse-search.png` through `47-prompt-ghost.png`, the `state` dump of
   `command-history.json`, and the re-created `<run>/workdir/marker.txt`.
 
 ## Gotchas
@@ -75,6 +86,8 @@ Preconditions:
   history and then drive reverse search over it.
 - `Tab` accepts the ghost suggestion before the shell ever sees it, so `Tab` does not do the
   shell's own completion while a suggestion is showing.
+- The empty-prompt ghost needs shell integration (OSC 133;B marks where the prompt ends). A
+  pane without it shows nothing until the first character is typed, which is correct.
 - The suggestion only appears for a genuine prefix match of a recorded command. A typo in the
   prefix means no ghost text, which is correct behaviour and not a failure.
 - A pane launched with integration that has not reported a folder 10 s after its first output

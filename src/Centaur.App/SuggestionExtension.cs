@@ -76,16 +76,8 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
         saveHistory();
     }
 
-    public string? GetSuggestion(string currentInput)
-    {
-        if (string.IsNullOrWhiteSpace(currentInput))
-        {
-            return null;
-        }
-
-        var suggestions = history.Suggest(currentInput, null, 1);
-        return suggestions.Count > 0 ? suggestions[0] : null;
-    }
+    public IReadOnlyList<string> GetSuggestions(string input, string? directory, int limit) =>
+        history.Suggest(input, directory, limit);
 
     public void RecordCommand(string command, string? directory)
     {

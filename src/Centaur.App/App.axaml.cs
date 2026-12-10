@@ -76,7 +76,6 @@ public partial class App : Application
             {
                 Host = sp.GetRequiredService<ExtensionHost>(),
                 Notifications = sp.GetRequiredService<INotificationService>(),
-                Suggestions = sp.GetRequiredService<SuggestionState>(),
                 CommandHistory = sp.GetRequiredService<CommandHistory>(),
                 ReverseSearch = sp.GetRequiredService<ReverseSearchState>(),
                 Settings = sp.GetRequiredService<Settings>(),
@@ -138,11 +137,8 @@ public partial class App : Application
             return new CommandHistory(path, StorageErrorReporter(sp, "command history", path));
         });
 
-        services.AddSingleton<SuggestionState>();
         services.AddSingleton<SuggestionExtension>();
         services.AddSingleton<IExtension>(sp => sp.GetRequiredService<SuggestionExtension>());
-        services.AddSingleton<SuggestionOverlay>();
-        services.AddSingleton<IProvider>(sp => sp.GetRequiredService<SuggestionOverlay>());
 
         services.AddSingleton<ReverseSearchState>();
         services.AddSingleton<ReverseSearchExtension>();
