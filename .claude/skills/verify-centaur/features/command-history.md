@@ -7,7 +7,11 @@ chosen command.
 
 ## Sub-features
 
-- `hist-record` appends a submitted command to the shared history.
+- `hist-record` appends a submitted command to the shared history, together with the folder the
+  pane was in when it ran.
+- `hist-folder` keeps each pane's own folder. An integrated PowerShell pane takes it from the
+  shell's OSC 7 report at every prompt and records commands from the shell's OSC 633;E report;
+  any other shell falls back to reading `cd` off the submitted line, relative to that pane.
 - `hist-share` makes a command typed in one pane visible to every other pane and tab.
 - `hist-suggest` shows the rest of a matching past command as ghost text while typing.
 - `hist-accept` completes the line on `Tab`.
@@ -55,6 +59,9 @@ Preconditions:
   then `& $c shot -Name 45-ghost`. The remainder of the past command is drawn dimmed after the
   caret. Run `& $c key -Combo tab` and `& $c shot -Name 46-ghost-accepted`; the dimmed text
   becomes real input on the line.
+- **Confirm the folder was recorded.** In `<run>/workdir` run `mkdir sub` then `cd sub`, and
+  read `& $c state`. The `cd sub` entry's `Directory` is `<run>/workdir`, the folder it ran in,
+  not `<run>/workdir/sub` where the next prompt lands.
 - **Proof set.** `40-reverse-search.png` through `46-ghost-accepted.png`, the `state` dump of
   `command-history.json`, and the re-created `<run>/workdir/marker.txt`.
 
@@ -70,5 +77,8 @@ Preconditions:
   shell's own completion while a suggestion is showing.
 - The suggestion only appears for a genuine prefix match of a recorded command. A typo in the
   prefix means no ghost text, which is correct behaviour and not a failure.
+- A pane launched with integration that has not reported a folder 10 s after its first output
+  shows a `Shell Integration` warning toast, once per app run. Seeing it under the default
+  PowerShell means the integration script failed to load, not that the toast is wrong.
 - The run's history file starts empty. A recipe that assumes the user's history is present is
   testing the wrong file and its isolation has failed - check `& $c doctor`.

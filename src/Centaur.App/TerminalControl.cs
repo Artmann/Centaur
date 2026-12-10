@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Centaur.App.Menus;
 using Centaur.App.Splits;
 using Centaur.Core.Hosting;
@@ -92,16 +93,29 @@ public class TerminalControl : Control, IPaneTerminal
     }
 
     // The pty and everything hanging off it: output goes to the parser, a keystroke puts the
-    // view back at the prompt, and the parser's protocol replies go straight back out.
+    // view back at the prompt, and the parser's protocol replies go straight back out. What an
+    // integrated shell reports about itself moves the pane's folder and records its commands.
     ShellChannel CreateShell(Settings settings, string? initialWorkingDirectory)
     {
+        ShellReports? reports = null;
         var channel = new ShellChannel(
             notifications,
             settings,
             initialWorkingDirectory,
-            ParsePtyOutput,
+            bytes =>
+            {
+                reports?.NoteOutput();
+                ParsePtyOutput(bytes);
+            },
             surface.ScrollToLiveEdge
         );
+        reports = new ShellReports(
+            channel,
+            host.Events,
+            notifications,
+            action => Dispatcher.UIThread.Post(action)
+        );
+        reports.Attach(surface.Parser.Osc);
         channel.Exited += () => PtyExited?.Invoke();
         channel.WorkingDirectoryChanged += () => WorkingDirectoryChanged?.Invoke();
         surface.Parser.Reports.Respond += channel.Respond;

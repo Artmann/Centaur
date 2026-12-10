@@ -12,8 +12,8 @@ namespace Centaur.App;
 /// it, and tearing it down. Output goes straight back out through the callback the pane
 /// supplies - this type never touches the screen buffer.
 ///
-/// It also tracks the working directory, because the only evidence of it is the command line
-/// the user submitted, which arrives through the same channel.
+/// It also tracks the pane's working directory: from the shell's own reports when it is
+/// integrated, and otherwise from the command lines the user submits.
 /// </summary>
 public sealed class ShellChannel
 {
@@ -50,7 +50,8 @@ public sealed class ShellChannel
 
     public event Action? WorkingDirectoryChanged;
 
-    /// <summary>Where the shell is believed to be, as far as submitted commands reveal.</summary>
+    /// <summary>Where this pane's shell is: reported by the shell when integrated, otherwise
+    /// inferred from submitted commands. Each pane keeps its own.</summary>
     public string? WorkingDirectory { get; private set; }
 
     /// <summary>Drops user input on the floor while leaving protocol replies working, so a
@@ -60,6 +61,10 @@ public sealed class ShellChannel
     /// <summary>True when the shell was launched with the integration script, so it is expected
     /// to report its folder. Set when <see cref="Start"/> spawns the shell.</summary>
     public bool IsIntegrationRequested { get; private set; }
+
+    /// <summary>True once the shell has reported its folder itself (OSC 7). From then on the
+    /// reports are the truth and submitted command lines are no longer read for <c>cd</c>.</summary>
+    public bool IsIntegrated { get; private set; }
 
     /// <summary>True once the shell is up and writes will reach it.</summary>
     public bool IsConnected => session != null;
@@ -183,19 +188,48 @@ public sealed class ShellChannel
     }
 
     /// <summary>
-    /// The shell never tells us where it is, so we read each submitted command line and
-    /// follow directory changes ourselves. See <see cref="WorkingDirectoryTracker"/>.
+    /// The shell said where it is (OSC 7). Call on the UI thread. Every prompt reports the
+    /// folder, so staying put is not a change and does not touch the settings file.
+    /// </summary>
+    public void NoteReportedDirectory(string path)
+    {
+        IsIntegrated = true;
+        if (string.Equals(WorkingDirectory, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        MoveTo(path);
+    }
+
+    /// <summary>
+    /// Without integration the shell never tells us where it is, so we read each submitted
+    /// command line and follow directory changes ourselves, relative to this pane's folder.
+    /// See <see cref="WorkingDirectoryTracker"/>. An integrated shell reports instead.
     /// </summary>
     public void NoteCommandSubmitted(string command)
     {
-        var target = WorkingDirectoryTracker.Resolve(command, settings.LastFolder);
+        if (IsIntegrated)
+        {
+            return;
+        }
+
+        var target = WorkingDirectoryTracker.Resolve(
+            command,
+            WorkingDirectory ?? settings.LastFolder
+        );
         if (target == null)
         {
             return;
         }
 
-        settings.UpdateLastFolder(target);
-        WorkingDirectory = target;
+        MoveTo(target);
+    }
+
+    void MoveTo(string path)
+    {
+        settings.UpdateLastFolder(path);
+        WorkingDirectory = path;
         WorkingDirectoryChanged?.Invoke();
     }
 

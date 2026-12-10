@@ -42,7 +42,7 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
 
         commandSub = context.Events.Subscribe<CommandSubmittedEvent>(e =>
         {
-            RecordCommand(e.Command);
+            RecordCommand(e.Command, e.Directory);
         });
 
         return Task.CompletedTask;
@@ -87,14 +87,14 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
         return suggestions.Count > 0 ? suggestions[0] : null;
     }
 
-    public void RecordCommand(string command)
+    public void RecordCommand(string command, string? directory)
     {
         if (string.IsNullOrWhiteSpace(command))
         {
             return;
         }
 
-        history.Record(command.Trim(), null);
+        history.Record(command.Trim(), directory);
         saveHistory();
     }
 

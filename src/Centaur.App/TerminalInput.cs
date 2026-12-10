@@ -60,7 +60,7 @@ public sealed class TerminalInput
     /// typed: it joins the history and is sent with its Enter already attached.</summary>
     public void RunCommand(string command)
     {
-        events.Publish(new CommandSubmittedEvent(command));
+        PublishUnlessIntegrated(command);
         shell.Send(Encoding.UTF8.GetBytes(command + "\r"));
     }
 
@@ -104,17 +104,27 @@ public sealed class TerminalInput
         return TerminalKeyEncoder.Encode(key, modifiers, parser.Modes.ApplicationCursorKeys);
     }
 
-    // Enter is the only moment the typed line is still on screen and known to be complete,
-    // so history and directory tracking both hang off it.
+    // Without integration, Enter is the only moment the typed line is still on screen and
+    // known to be complete, so history and directory tracking both hang off it.
     void CaptureSubmittedCommand()
     {
         var input = suggestions.ReadTypedInput();
         if (!string.IsNullOrWhiteSpace(input))
         {
-            events.Publish(new CommandSubmittedEvent(input.Trim()));
+            PublishUnlessIntegrated(input.Trim());
             shell.NoteCommandSubmitted(input.Trim());
         }
 
         suggestions.NoteCommandSubmitted();
+    }
+
+    // An integrated shell reports the command it actually runs (OSC 633;E), and the pane
+    // records that instead - see ShellReports. Recording here too would count it twice.
+    void PublishUnlessIntegrated(string command)
+    {
+        if (!shell.IsIntegrated)
+        {
+            events.Publish(new CommandSubmittedEvent(command, shell.WorkingDirectory));
+        }
     }
 }

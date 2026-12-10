@@ -16,7 +16,9 @@ public record PtyDataReceivedEvent(ReadOnlyMemory<byte> Data);
 
 public record PtyExitedEvent(int ExitCode);
 
-public record CommandSubmittedEvent(string Command);
+/// <summary>A command the user ran, and the folder the pane was in when it ran - not the
+/// folder a <c>cd</c> moved it to. Null when the folder is not known.</summary>
+public record CommandSubmittedEvent(string Command, string? Directory = null);
 
 public record ReverseSearchRequestedEvent;
 
