@@ -15,14 +15,16 @@ chosen command.
 - `hist-share` makes a command typed in one pane visible to every other pane and tab.
 - `hist-suggest` shows the rest of a matching past command as ghost text while typing, ranking
   commands run in this pane's folder first, then its parent folders, then anywhere.
-- `hist-prompt` shows this folder's most-used command as ghost text at an empty prompt, as soon
+- `hist-empty-ghost` shows this folder's most-used command as ghost text at an empty prompt, as soon
   as an integrated shell finishes drawing it. Only commands run in this folder or a parent of it
   qualify; a folder with no history gets no ghost.
+- `hist-import` seeds the history once from PowerShell's own PSReadLine history file, as
+  folder-less entries, the first time Centaur starts with a given config directory.
 - `hist-pane` keeps each pane's ghost its own: two split panes in different folders each show
   their own suggestion, and typing in one never moves the other's.
 - `hist-accept` completes the line on `Tab`.
-- `hist-list` opens a list of up to 8 alternative commands under the prompt on `Down` while a
-  ghost is showing (above the prompt when there is no room below). `Up`/`Down` move the
+- `hist-list` opens a list of up to 8 alternative commands - commands only, no counts or
+  labels - under the prompt on `Down` while a ghost is showing, including the empty-prompt ghost (above the prompt when there is no room below). `Up`/`Down` move the
   highlight and the ghost follows it; `Enter` or `Tab` puts the highlighted command on the line
   without running it; `Esc` closes the list. Typing refilters it. With no ghost, `Down` reaches
   the shell unchanged.
@@ -68,13 +70,13 @@ Preconditions:
   `& $c shot -Name 44-history-run`. Enter **runs** the selected command, it does not merely
   insert it - the overlay closes and the command is echoed at the prompt and executed. Delete
   `<run>/workdir/marker.txt` first so its reappearance is the off-screen proof.
-- **Accept a ghost suggestion.** Type a prefix of a past command: `& $c type -Text "'centaur"`,
-  then `& $c shot -Name 45-ghost`. The remainder of the past command is drawn dimmed after the
+- **Accept a ghost suggestion.** Type a prefix of a past command one character at a time:
+  `foreach ($ch in "'centaur".ToCharArray()) { & $c type -Text "$ch" -Settle 150 }`, then `& $c shot -Name 45-ghost`. The remainder of the past command is drawn dimmed after the
   caret. Run `& $c key -Combo tab` and `& $c shot -Name 46-ghost-accepted`; the dimmed text
   becomes real input on the line.
 - **Pick an alternative from the list.** Needs two recorded commands sharing a prefix: run
   `'centaur-one' | Set-Content one.txt` and `'centaur-two' | Set-Content two.txt` in
-  `<run>/workdir`. Type `& $c type -Text "'centaur"`, then `& $c key -Combo down` and
+  `<run>/workdir`. Type `'centaur` one character at a time (see Gotchas), then `& $c key -Combo down` and
   `& $c shot -Name 48-suggestion-list`. A bordered list sits on the rows under the prompt, its
   commands lined up under the typed `'centaur`, the first row highlighted with a blue bar on its
   left, and the ghost after the caret matches that row. `& $c key -Combo down` then
@@ -82,7 +84,7 @@ Preconditions:
   with it. `& $c key -Combo enter` then `& $c shot -Name 50-list-accepted`: the list is gone,
   the chosen command is on the line in full, and it has **not** run (no new prompt below it).
   Clear the line with `& $c key -Combo escape` before moving on.
-- **Close it without picking.** Type a prefix again, `& $c key -Combo down`, then
+- **Close it without picking.** Type a prefix again, one character at a time, `& $c key -Combo down`, then
   `& $c key -Combo escape` and `& $c shot -Name 51-list-closed`. The list is gone, the line
   holds only what was typed, and the ghost shows the best match again.
 - **See the empty-prompt suggestion.** After `'centaur-verified' | Set-Content marker.txt` has
@@ -93,8 +95,34 @@ Preconditions:
 - **Confirm the folder was recorded.** In `<run>/workdir` run `mkdir sub` then `cd sub`, and
   read `& $c state`. The `cd sub` entry's `Directory` is `<run>/workdir`, the folder it ran in,
   not `<run>/workdir/sub` where the next prompt lands.
-- **Proof set.** `40-reverse-search.png` through `51-list-closed.png`, the `state` dump of
-  `command-history.json`, and the re-created `<run>/workdir/marker.txt`.
+- **Each tab suggests its own folder's command.** In the first tab run `mkdir sub | Out-Null`,
+  `cd sub` and `'in-sub' | Set-Content subfile.txt`. Open a second tab (`& $c key -Combo ctrl+t`,
+  wait ~3s, `& $c focus`) and run `mkdir other | Out-Null`, `cd other` and
+  `'in-other' | Set-Content otherfile.txt`. Press Enter on the empty line for a fresh prompt and
+  `& $c shot -Name 52-ghost-other`: the dimmed ghost after the prompt is
+  `'in-other' | Set-Content otherfile.txt`. `& $c key -Combo ctrl+1`, `& $c focus`, Enter on the
+  empty line, and `& $c shot -Name 53-ghost-sub`: this tab's ghost is
+  `'in-sub' | Set-Content subfile.txt`. Neither tab shows the other's command.
+- **Open the list at an empty prompt.** In the `sub` tab, with the ghost showing and nothing
+  typed, `& $c key -Combo down` and `& $c shot -Name 54-empty-prompt-list`. The list's rows
+  are bare commands - this folder's first, then its parent's - with no counts, scores or
+  folder labels, and `'in-other'` from the sibling folder is absent. `& $c key -Combo enter`
+  and `& $c shot -Name 55-empty-list-accepted`: the highlighted command is on the line in full
+  and has **not** run. Clear it with `& $c key -Combo escape`.
+- **Keep the list off the prompt in a short pane.** Split a pane down three times (right-click,
+  `& $c key -Combo down` six times one at a time - `Split Down` is the sixth row with no
+  selection - then `enter`), clicking into the lowest pane each time; the last pane is about
+  five rows tall. Focus it, press Enter a few times so the prompt sits on its bottom row, then
+  `& $c key -Combo down` and `& $c shot -Name 56-short-pane-list`. The list sits above the
+  prompt, holds only as many rows as fit (four here), and the prompt line with its ghost is
+  still visible beneath it.
+- **Confirm the import ran once.** `& $c state` shows `"ImportedPowerShellHistory": true` in
+  `command-history.json` and no folder-less entries, because `launch` pointed the import at an
+  empty file. A run that shows commands this run never typed has read the user's history and
+  its isolation has failed.
+- **Proof set.** `40-reverse-search.png` through `56-short-pane-list.png`, the `state` dump of
+  `command-history.json` with `Directory` set on every entry this run recorded, and the
+  re-created `marker.txt`.
 
 ## Gotchas
 
@@ -112,10 +140,29 @@ Preconditions:
   program starts, the pane loses focus, or any of `Backspace`, `Delete`, `Left`, `Home`, `End`
   or a Ctrl/Alt combination is pressed. A screenshot taken after any of those shows no list,
   which is correct.
+- `Enter` means different things in the two pickers. In the suggestion list it **inserts** the
+  command and leaves it unrun; in the `Ctrl+R` overlay it **runs** the command at once.
+- The import runs once per config directory, not once per launch: it sets
+  `ImportedPowerShellHistory` in that directory's `command-history.json` and never imports again
+  there. Every `launch` makes a fresh config directory, so every run imports - from the empty
+  `CENTAUR_PSREADLINE_HISTORY` file `launch` creates, never from the user's real one.
+- Type a prefix one character at a time when the recipe needs its ghost. `type` sends the whole
+  string in a burst, and a ghost is computed per keystroke against what the shell has echoed so
+  far plus that one key - keys that arrive before the echo of the previous ones produce no
+  match, and nothing recomputes it when the echo lands. A burst-typed prefix showing no ghost is
+  this, not a ranking failure. One more character typed slowly brings the ghost back.
+- The ghost and the list are positioned on a row pitch of `fontSize * 1.2`, not the
+  `Line height` setting. At the default `1.2` they sit exactly on the text rows; at any other
+  line height they drift off them, so run these recipes at the default.
+- An integrated PowerShell pane records only what PowerShell itself runs (OSC 633;E). A
+  command typed inside something it launches - `ssh`, `wsl`, `cmd`, a REPL - is not recorded.
 - The empty-prompt ghost needs shell integration (OSC 133;B marks where the prompt ends). A
   pane without it shows nothing until the first character is typed, which is correct.
 - The suggestion only appears for a genuine prefix match of a recorded command. A typo in the
   prefix means no ghost text, which is correct behaviour and not a failure.
+- Only a bare `powershell`/`pwsh` shell command is integrated. A shell command with arguments
+  (`powershell.exe -NoLogo`) or another shell (`cmd.exe`) runs without integration: it records
+  from the submitted line, tracks `cd` off that line, and shows no empty-prompt ghost.
 - A pane launched with integration that has not reported a folder 10 s after its first output
   shows a `Shell Integration` warning toast, once per app run. Seeing it under the default
   PowerShell means the integration script failed to load, not that the toast is wrong.
