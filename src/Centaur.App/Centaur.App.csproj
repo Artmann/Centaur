@@ -28,6 +28,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Passed to PowerShell inline as -EncodedCommand; see ShellIntegration. -->
+    <EmbeddedResource
+      Include="ShellIntegration.ps1"
+      LogicalName="Centaur.App.ShellIntegration.ps1"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />

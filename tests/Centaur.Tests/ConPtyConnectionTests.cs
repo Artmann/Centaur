@@ -45,6 +45,53 @@ public class ConPtyConnectionTests
         Assert.True(output.Length > 0, "Expected to receive some initial output from PTY");
     }
 
+    /// <summary>
+    /// The test host's own stdout is a redirected pipe. Unless the child is told to take its
+    /// std handles from the pseudo console, it inherits that pipe instead and its output never
+    /// reaches the terminal - the same happens to Centaur started with redirected output.
+    /// </summary>
+    [Fact]
+    public async Task CreateAsync_ChildWritesToThePseudoConsole_NotOurStdout()
+    {
+        var options = new PtyOptions(
+            executable: "cmd.exe",
+            arguments:
+            [
+                "/c",
+                "echo",
+                "centaur-marker",
+                "&",
+                "ping",
+                "-n",
+                "3",
+                "127.0.0.1",
+                ">nul",
+            ],
+            columns: 80,
+            rows: 24
+        );
+        await using var pty = await ConPtyConnection.CreateAsync(options);
+
+        var output = new StringBuilder();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (!output.ToString().Contains("centaur-marker", StringComparison.Ordinal))
+            {
+                var result = await pty.Output.ReadAsync(cts.Token);
+                output.Append(Encoding.UTF8.GetString(result.Buffer));
+                pty.Output.AdvanceTo(result.Buffer.End);
+                if (result.IsCompleted)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+
+        Assert.Contains("centaur-marker", output.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Input_CanWriteData()
     {

@@ -57,6 +57,10 @@ public sealed class ShellChannel
     /// pane can be parked next to a long-running command without being typed into.</summary>
     public bool IsReadOnly { get; set; }
 
+    /// <summary>True when the shell was launched with the integration script, so it is expected
+    /// to report its folder. Set when <see cref="Start"/> spawns the shell.</summary>
+    public bool IsIntegrationRequested { get; private set; }
+
     /// <summary>True once the shell is up and writes will reach it.</summary>
     public bool IsConnected => session != null;
 
@@ -79,8 +83,11 @@ public sealed class ShellChannel
         try
         {
             WorkingDirectory = ResolveStartingDirectory();
+            var arguments = ShellIntegration.ArgumentsFor(command);
+            IsIntegrationRequested = arguments != null;
             var options = new PtyOptions(
-                executable: command,
+                executable: arguments != null ? QuoteIfSpaced(command.Trim()) : command,
+                arguments: arguments,
                 columns: columns,
                 rows: rows,
                 workingDirectory: WorkingDirectory
@@ -198,6 +205,11 @@ public sealed class ShellChannel
         string.IsNullOrWhiteSpace(settings.ShellCommand)
             ? Settings.DefaultShellCommand
             : settings.ShellCommand;
+
+    /// <summary>A bare path with spaces is ambiguous once arguments follow it on the command
+    /// line, so it is quoted; an already quoted one is left alone.</summary>
+    static string QuoteIfSpaced(string executable) =>
+        executable.Contains(' ') && !executable.StartsWith('"') ? $"\"{executable}\"" : executable;
 
     string? ResolveStartingDirectory()
     {

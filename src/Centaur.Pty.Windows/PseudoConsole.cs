@@ -116,6 +116,9 @@ sealed class PseudoConsole : IDisposable
     {
         var startupInfo = new STARTUPINFOEX();
         startupInfo.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
+        // Null std handles from the pseudo console; otherwise a redirected stdout of ours (a
+        // test host, `Centaur | tee`) is inherited and the shell's output never reaches us.
+        startupInfo.StartupInfo.dwFlags = NativeMethods.STARTF_USESTDHANDLES;
         startupInfo.lpAttributeList = AllocateAttributeList(console);
 
         try
