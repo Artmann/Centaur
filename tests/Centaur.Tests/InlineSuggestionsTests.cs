@@ -164,6 +164,63 @@ public class InlineSuggestionsTests : TempDirectory
         Assert.Equal(("cargo build", 12, 0), right.State.Read());
     }
 
+    /// <summary>
+    /// Type-ahead: a key pressed while the command was still running is echoed by the shell
+    /// only after the new prompt. The empty-prompt ghost must not be drawn over it, and the
+    /// next keystroke must still complete the typed prefix.
+    /// </summary>
+    [Fact]
+    public void TypedAhead_BeforePromptEnded_NoEmptyPromptGhost()
+    {
+        RecordTimes("git status", @"C:\Code", 3);
+        var pane = CreatePane(() => @"C:\Code");
+        pane.Suggestions.NoteCommandSubmitted();
+
+        pane.Suggestions.NoteTypedText("g");
+        pane.Output(@"PS C:\Code> " + promptEnd);
+        pane.DrainUiThread();
+        pane.Output("g");
+
+        Assert.NotEqual("git status", pane.State.Read().text);
+
+        pane.Suggestions.NoteTypedText("i");
+
+        Assert.Equal(("t status", 14, 0), pane.State.Read());
+    }
+
+    /// <summary>A key typed after 133;B but before the posted refresh ran: the refresh must
+    /// not replace the ghost computed for what was typed with the empty-prompt one.</summary>
+    [Fact]
+    public void TypedBetweenPromptEndAndRefresh_KeepsTypedGhost()
+    {
+        RecordTimes("git status", @"C:\Code", 3);
+        RecordTimes("npm test", @"C:\Code", 1);
+        var pane = CreatePane(() => @"C:\Code");
+
+        pane.Output(@"PS C:\Code> " + promptEnd);
+        pane.Suggestions.NoteTypedText("n");
+        pane.DrainUiThread();
+
+        Assert.Equal(("pm test", 13, 0), pane.State.Read());
+    }
+
+    /// <summary>Text typed at one prompt and submitted is not type-ahead for the next.</summary>
+    [Fact]
+    public void Submitted_ThenPromptEnded_ShowsEmptyPromptGhost()
+    {
+        RecordTimes("git status", @"C:\Code", 3);
+        var pane = CreatePane(() => @"C:\Code");
+        pane.Output(@"PS C:\Code> " + promptEnd);
+        pane.DrainUiThread();
+        pane.Suggestions.NoteTypedText("x");
+        pane.Suggestions.NoteCommandSubmitted();
+
+        pane.Output("\r\n" + @"PS C:\Code> " + promptEnd);
+        pane.DrainUiThread();
+
+        Assert.Equal(("git status", 12, 1), pane.State.Read());
+    }
+
     [Fact]
     public void NoIntegration_NoGhostUntilTyped()
     {

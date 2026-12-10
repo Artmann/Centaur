@@ -32,6 +32,7 @@ public class TerminalControl : Control, IPaneTerminal
     readonly TerminalSurface surface;
 
     readonly ShellChannel shell;
+
     // This pane's own ghost, so typing in one pane never moves the suggestion in another. Its
     // prompt-end refresh rides the same dispatcher queue as the shell's folder reports.
     readonly InlineSuggestions suggestions;

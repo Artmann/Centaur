@@ -36,6 +36,15 @@ public sealed class InlineSuggestions
     // True from Enter until the next prompt has finished being drawn.
     bool awaitingPrompt = true;
 
+    // Bumped on the UI thread by every keystroke and submit. The prompt-end refresh is posted
+    // from the PTY thread and drops itself if the user acted since, because it reads input
+    // from the grid alone and would overwrite a ghost computed for what was just typed.
+    int inputGeneration;
+
+    // 1 once the user has typed since the last prompt end or submit. Set before a prompt ends,
+    // it is type-ahead the shell will echo after the prompt, so no empty-prompt ghost.
+    int typedSinceSubmit;
+
     /// <param name="directory">The pane's folder, read on the UI thread.</param>
     public InlineSuggestions(
         SuggestionState state,
@@ -95,12 +104,29 @@ public sealed class InlineSuggestions
     {
         promptEndColumn = parser.ActiveBuffer.cursorX;
         awaitingPrompt = false;
-        Post(() => Refresh(null, allowEmptyInput: true));
+
+        // Generation first: a keystroke landing after this read bumps it, and one landing
+        // before it has already set the flag the exchange reads.
+        var generation = Volatile.Read(ref inputGeneration);
+        if (Interlocked.Exchange(ref typedSinceSubmit, 0) == 1)
+        {
+            return;
+        }
+
+        Post(() =>
+        {
+            if (Volatile.Read(ref inputGeneration) == generation)
+            {
+                Refresh(null, allowEmptyInput: true);
+            }
+        });
     }
 
     /// <summary>The user has typed; the prompt is behind us and the suggestion can update.</summary>
     public void NoteTypedText(string text)
     {
+        Interlocked.Exchange(ref typedSinceSubmit, 1);
+        Interlocked.Increment(ref inputGeneration);
         awaitingPrompt = false;
         Refresh(text, allowEmptyInput: false);
     }
@@ -120,6 +146,8 @@ public sealed class InlineSuggestions
     /// <summary>A command was submitted, so wait for the next prompt before suggesting again.</summary>
     public void NoteCommandSubmitted()
     {
+        Interlocked.Exchange(ref typedSinceSubmit, 0);
+        Interlocked.Increment(ref inputGeneration);
         state.Clear();
         awaitingPrompt = true;
     }
