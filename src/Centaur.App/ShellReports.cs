@@ -54,9 +54,16 @@ public sealed class ShellReports
         osc.CommandReported += OnCommandReported;
     }
 
-    /// <summary>OSC 7, on the PTY thread.</summary>
+    /// <summary>OSC 7, on the PTY thread. Only a shell launched with the integration script
+    /// speaks for the pane's folder: in a plain shell, an OSC 7 comes from a program running
+    /// inside it - a WSL shell, ssh, an editor - and names a folder that is not the pane's.</summary>
     public void OnWorkingDirectoryReported(string path)
     {
+        if (!shell.IsIntegrationRequested)
+        {
+            return;
+        }
+
         post(() => shell.NoteReportedDirectory(path));
     }
 

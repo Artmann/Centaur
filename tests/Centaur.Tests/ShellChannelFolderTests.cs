@@ -55,6 +55,7 @@ public class ShellChannelFolderTests : TempDirectory
     public void Recorded_CdCommand_UsesFolderItRanIn()
     {
         var shell = CreateShell(@"C:\Code");
+        shell.IsIntegrationRequested = true;
         shell.NoteReportedDirectory(@"C:\Code");
         // Model the UI dispatcher: the PTY thread only queues, and the queue drains later in
         // the order things were posted.
@@ -72,6 +73,33 @@ public class ShellChannelFolderTests : TempDirectory
         var recorded = Assert.Single(published);
         Assert.Equal("cd centaur", recorded.Command);
         Assert.Equal(@"C:\Code", recorded.Directory);
+        Assert.Equal(@"C:\Code\centaur", shell.WorkingDirectory);
+    }
+
+    /// <summary>A program run inside a plain shell - vim, a WSL shell, ssh - may send its own
+    /// OSC 7. Only the integration script speaks for the pane's folder.</summary>
+    [Fact]
+    public void Reports_FolderFromShellWithoutIntegration_IsIgnored()
+    {
+        var shell = CreateShell(@"C:\Code");
+        var reports = new ShellReports(shell, events, notifications, action => action());
+
+        reports.OnWorkingDirectoryReported(@"\\server\share");
+
+        Assert.False(shell.IsIntegrated);
+        Assert.Equal(@"C:\Code", shell.WorkingDirectory);
+    }
+
+    [Fact]
+    public void Reports_FolderFromIntegratedShell_MovesPane()
+    {
+        var shell = CreateShell(@"C:\Code");
+        shell.IsIntegrationRequested = true;
+        var reports = new ShellReports(shell, events, notifications, action => action());
+
+        reports.OnWorkingDirectoryReported(@"C:\Code\centaur");
+
+        Assert.True(shell.IsIntegrated);
         Assert.Equal(@"C:\Code\centaur", shell.WorkingDirectory);
     }
 
@@ -125,6 +153,20 @@ public class ShellChannelFolderTests : TempDirectory
         shell.NoteCommandSubmitted("cd sub");
 
         Assert.Equal(sub, shell.WorkingDirectory);
+    }
+
+    /// <summary>LastFolder is whichever pane moved last, so a pane that does not know its own
+    /// folder must not borrow it.</summary>
+    [Fact]
+    public void Tracker_UnknownPaneFolder_DoesNotUseLastFolder()
+    {
+        settings.LastFolder = MakeFolder("b");
+        MakeFolder("b", "sub");
+        var shell = CreateShell(null);
+
+        shell.NoteCommandSubmitted("cd sub");
+
+        Assert.Null(shell.WorkingDirectory);
     }
 
     [Fact]

@@ -60,7 +60,7 @@ public sealed class ShellChannel
 
     /// <summary>True when the shell was launched with the integration script, so it is expected
     /// to report its folder. Set when <see cref="Start"/> spawns the shell.</summary>
-    public bool IsIntegrationRequested { get; private set; }
+    public bool IsIntegrationRequested { get; internal set; }
 
     /// <summary>True once the shell has reported its folder itself (OSC 7). From then on the
     /// reports are the truth and submitted command lines are no longer read for <c>cd</c>.</summary>
@@ -214,10 +214,8 @@ public sealed class ShellChannel
             return;
         }
 
-        var target = WorkingDirectoryTracker.Resolve(
-            command,
-            WorkingDirectory ?? settings.LastFolder
-        );
+        // Not settings.LastFolder: that is whichever pane moved last, not this one.
+        var target = WorkingDirectoryTracker.Resolve(command, WorkingDirectory);
         if (target == null)
         {
             return;

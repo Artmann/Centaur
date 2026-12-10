@@ -252,6 +252,7 @@ public class InlineSuggestionsTests : TempDirectory
 
         var settings = new Settings(TempFile("settings.json"));
         var shell = new ShellChannel(notifications, settings, code, _ => { }, () => { });
+        shell.IsIntegrationRequested = true;
         shell.NoteReportedDirectory(code);
         var posted = new Queue<Action>();
         var reports = new ShellReports(

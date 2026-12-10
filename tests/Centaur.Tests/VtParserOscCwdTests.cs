@@ -46,9 +46,24 @@ public class VtParserOscCwdTests
     [InlineData("http://x/y", null)]
     [InlineData("", null)]
     [InlineData("garbage", null)]
+    [InlineData("file:///home/me/code", null)]
+    [InlineData("file://localhost/home/me/code", null)]
+    [InlineData("file://LOCALHOST/home/me", null)]
+    [InlineData("file://localhost/C:/Code", @"C:\Code")]
     public void ToPath_Decodes(string payload, string? expected)
     {
         Assert.Equal(expected, OscCwd.ToPath(payload));
+    }
+
+    /// <summary>WSL and other Unix shells report their own folders under this machine's name;
+    /// they are not a share on it.</summary>
+    [Fact]
+    public void ToPath_UnixPathOnThisMachine_IsNull()
+    {
+        Assert.Null(OscCwd.ToPath($"file://{Environment.MachineName}/home/me/code"));
+        Assert.Null(
+            OscCwd.ToPath($"file://{Environment.MachineName.ToLowerInvariant()}/home/me/code")
+        );
     }
 
     [Fact]

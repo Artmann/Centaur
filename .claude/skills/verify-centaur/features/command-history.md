@@ -163,6 +163,10 @@ Preconditions:
 - Only a bare `powershell`/`pwsh` shell command is integrated. A shell command with arguments
   (`powershell.exe -NoLogo`) or another shell (`cmd.exe`) runs without integration: it records
   from the submitted line, tracks `cd` off that line, and shows no empty-prompt ghost.
+- Only a pane launched with the integration script takes its folder from OSC 7. In a plain
+  shell (`cmd.exe`, `powershell.exe -NoLogo`) an OSC 7 sent by something running inside it -
+  `wsl`, `ssh`, an editor - is ignored, and the pane keeps tracking `cd` off the submitted line.
+  A Unix-style report such as `file://localhost/home/me` is ignored even in an integrated pane.
 - A pane launched with integration that has not reported a folder 10 s after its first output
   shows a `Shell Integration` warning toast, once per app run. Seeing it under the default
   PowerShell means the integration script failed to load, not that the toast is wrong.

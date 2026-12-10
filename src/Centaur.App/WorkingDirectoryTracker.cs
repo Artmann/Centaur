@@ -27,8 +27,14 @@ public static class WorkingDirectoryTracker
 
         target = ExpandHome(target);
 
-        if (!Path.IsPathRooted(target) && !string.IsNullOrEmpty(baseDirectory))
+        if (!Path.IsPathRooted(target))
         {
+            // Without a base, a relative target would resolve against Centaur's own folder.
+            if (string.IsNullOrEmpty(baseDirectory))
+            {
+                return null;
+            }
+
             target = Path.GetFullPath(Path.Combine(baseDirectory, target));
         }
 
