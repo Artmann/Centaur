@@ -263,4 +263,18 @@ public class SuggestionListRoutingTests : TempDirectory
 
         Assert.Equal("\r", Sent());
     }
+
+    [Fact]
+    public void Down_OnAOneRowPane_FallsThroughToShell()
+    {
+        lock (bufferLock)
+        {
+            parser.Resize(80, 1);
+        }
+
+        Press(Key.Down);
+
+        Assert.False(suggestions.List.IsOpen);
+        Assert.Equal("[B", Sent());
+    }
 }

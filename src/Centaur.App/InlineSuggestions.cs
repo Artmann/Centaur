@@ -183,7 +183,7 @@ public sealed class InlineSuggestions
         }
 
         var items = Candidates(SuggestionListOverlay.MaxRows);
-        if (items.Count == 0)
+        if (items.Count == 0 || !HasRoomForList(row, items.Count))
         {
             return false;
         }
@@ -191,6 +191,19 @@ public sealed class InlineSuggestions
         List.Open(items, Math.Max(0, column - typed.Length), row);
         ShowSelected();
         return true;
+    }
+
+    // A pane one row tall has nowhere to put the list but over the prompt, so Down goes to
+    // the shell there instead.
+    bool HasRoomForList(int row, int itemCount)
+    {
+        int rows;
+        lock (bufferLock)
+        {
+            rows = parser.ActiveBuffer.rows;
+        }
+
+        return SuggestionListOverlay.PlaceRows(row, rows, itemCount, 0, 0) != null;
     }
 
     /// <summary>Moves the highlight and the ghost with it. Declines when the list is closed.</summary>
