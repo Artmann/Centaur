@@ -16,8 +16,8 @@ static class TabColors
     public static readonly IBrush inactiveText = ChromeTheme.Dim;
     public static readonly IBrush closeHoverBg = ChromeTheme.Danger;
     public static readonly IBrush closeHoverText = ChromeTheme.Base;
-    public static readonly IBrush editorBg = ChromeTheme.Base;
-    public static readonly IBrush editorBorder = ChromeTheme.Border;
+    public static readonly IBrush editorBg = Brushes.Transparent;
+    public static readonly IBrush editorBorder = Brushes.Transparent;
     public static readonly IBrush editorSelection = ChromeTheme.Selection;
     public static readonly IBrush dropIndicator = ChromeTheme.Accent;
 }

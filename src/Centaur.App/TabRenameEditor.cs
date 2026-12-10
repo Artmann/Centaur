@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 
 namespace Centaur.App;
 
@@ -15,19 +16,22 @@ sealed class TabRenameEditor
     readonly string title;
     readonly Action<string> renamed;
 
+    // Sized and placed like the label it replaces - same font, centred, no fill or frame -
+    // so editing reads as the tab's own text gaining a caret, not a box dropped on top.
     readonly TextBox editor = new()
     {
         FontSize = 12,
-        Height = 22,
         MinHeight = 0,
-        MinWidth = 80,
-        MaxWidth = 180,
+        MinWidth = 0,
         VerticalAlignment = VerticalAlignment.Center,
-        HorizontalAlignment = HorizontalAlignment.Center,
-        Margin = new Thickness(6, 0),
-        Padding = new Thickness(4, 0),
-        BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(3),
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalContentAlignment = VerticalAlignment.Center,
+        TextAlignment = TextAlignment.Center,
+        // The label's own margins, close-button gutter included, so the text does not shift.
+        Margin = new Thickness(12, 0, 20, 0),
+        Padding = new Thickness(0),
+        BorderThickness = new Thickness(0),
+        CornerRadius = new CornerRadius(0),
         IsVisible = false,
         IsHitTestVisible = true,
     };
@@ -43,7 +47,8 @@ sealed class TabRenameEditor
         this.renamed = renamed;
 
         // Fluent paints the box through theme resources rather than properties, and with no
-        // theme variant set those resolve light — hence the white fill this fixes.
+        // theme variant set those resolve light - a white box with a blue selection. Overriding
+        // them with a transparent fill lets the tab's own background show through.
         OverlayTheme.StyleTextBox(
             editor,
             TabColors.editorBg,

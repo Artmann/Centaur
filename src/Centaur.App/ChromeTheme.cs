@@ -41,7 +41,9 @@ static class ChromeTheme
     /// colour, so the press reads on a light theme as well as a dark one.</summary>
     public static SolidColorBrush DangerPressed { get; } = new();
 
-    /// <summary>Selected text inside chrome controls, such as the tab rename box.</summary>
+    /// <summary>Selected text inside chrome controls, such as the tab rename box: the raised
+    /// surface tinted towards the accent, so a selection reads as one on the active tab
+    /// without lighting the tab up.</summary>
     public static SolidColorBrush Selection { get; } = new();
 
     static ChromeTheme()
@@ -62,7 +64,7 @@ static class ChromeTheme
         Accent.Color = Rgb(theme.Palette[4]);
         Danger.Color = Rgb(theme.Palette[1]);
         DangerPressed.Color = Mix(theme.Palette[1], theme.Foreground, 0.15);
-        Selection.Color = Rgb(theme.Palette[8]);
+        Selection.Color = Mix(theme.Selection, theme.Palette[4], 0.4);
     }
 
     static Color Rgb(uint color)
