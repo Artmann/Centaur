@@ -13,6 +13,8 @@ try {
 } catch {}
 function global:prompt {
     $ok = $?
+    # Scoped to this call: under a profile's strict mode an unset $LASTEXITCODE throws on read.
+    Set-StrictMode -Off
     $code = $global:LASTEXITCODE
     $e = [char]27
     $b = [char]7
@@ -39,9 +41,11 @@ function global:prompt {
         }
     } catch {}
     $global:LASTEXITCODE = $code
-    # Leaves $? false for a prompt that colours itself by it.
-    if (!$ok) { Write-Error x -ErrorAction Ignore }
-    $r = & $global:__centaurPrompt
+    try {
+        # Leaves $? false for a prompt that colours itself by it.
+        if (!$ok) { Write-Error x -ErrorAction Ignore }
+        $r = & $global:__centaurPrompt
+    } catch { $r = "PS $PWD> " }
     $global:LASTEXITCODE = $code
     "$s$e]133;A$b$r$e]133;B$b"
 }

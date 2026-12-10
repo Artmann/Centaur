@@ -105,18 +105,24 @@ public class ShellIntegrationTests : TempDirectory
         Assert.True(command < reports.IndexOf("7:" + sub), string.Join(" | ", reports));
     }
 
-    [PowerShellFact]
-    public async Task Integration_EmptyEnter_DoesNotReReport()
+    /// <summary>An empty Enter and a Ctrl+C both bring a new prompt without adding to history,
+    /// so neither may repeat the previous command's report. Each input yields one prompt.</summary>
+    [PowerShellTheory]
+    [InlineData("\r", "\r")]
+    [InlineData("abc\x03")]
+    public async Task Integration_PromptWithoutCommand_DoesNotReReport(params string[] inputs)
     {
         await using var shell = await IntegratedShell.StartAsync(TempDir, ShellIntegration.Script);
         await shell.WaitFor(r => r.Count(x => x == "B") == 1);
 
         await shell.Write("echo hi\r");
         await shell.WaitFor(r => r.Count(x => x == "B") == 2);
-        await shell.Write("\r");
-        await shell.WaitFor(r => r.Count(x => x == "B") == 3);
-        await shell.Write("\r");
-        await shell.WaitFor(r => r.Count(x => x == "B") == 4);
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            await shell.Write(inputs[i]);
+            var prompts = i + 3;
+            await shell.WaitFor(r => r.Count(x => x == "B") == prompts);
+        }
 
         var commands = shell.Reports.Where(x => x.StartsWith("E:", StringComparison.Ordinal));
         Assert.Equal(["E:echo hi"], commands);
@@ -162,6 +168,34 @@ public class ShellIntegrationTests : TempDirectory
         Assert.EndsWith("ok=False code=3>", shell.PromptLines[1], StringComparison.Ordinal);
     }
 
+    /// <summary>Under strict mode an unset <c>$LASTEXITCODE</c> (no native command run yet)
+    /// throws on read, which would take the whole wrapped prompt down with it.</summary>
+    [PowerShellFact]
+    public async Task Integration_WorksUnderStrictMode()
+    {
+        var script =
+            "Set-StrictMode -Version Latest\nfunction prompt { 'MINE> ' }\n"
+            + ShellIntegration.Script;
+        await using var shell = await IntegratedShell.StartAsync(TempDir, script);
+
+        await shell.WaitFor(r => r.Contains("B"));
+
+        Assert.Contains("7:" + TempDir, shell.Reports);
+        Assert.EndsWith("MINE>", shell.PromptLines[0], StringComparison.Ordinal);
+    }
+
+    [PowerShellFact]
+    public async Task Integration_ThrowingUserPrompt_StillMarksPrompt()
+    {
+        var script = "function prompt { throw 'boom' }\n" + ShellIntegration.Script;
+        await using var shell = await IntegratedShell.StartAsync(TempDir, script);
+
+        await shell.WaitFor(r => r.Contains("B"));
+
+        Assert.Contains("7:" + TempDir, shell.Reports);
+        Assert.EndsWith(">", shell.PromptLines[0], StringComparison.Ordinal);
+    }
+
     /// <summary>5.1 ships PSReadLine 2.0, which has no PredictionSource: turning prediction off
     /// must be skipped there, not leave an error behind in the user's fresh shell.</summary>
     [PowerShellFact]
@@ -189,6 +223,17 @@ public class ShellIntegrationTests : TempDirectory
 
         Assert.Equal(3, shell.PromptExitCodes[1]);
         Assert.Contains("code=3", shell.ScreenText(), StringComparison.Ordinal);
+    }
+
+    sealed class PowerShellTheoryAttribute : TheoryAttribute
+    {
+        public PowerShellTheoryAttribute()
+        {
+            if (!File.Exists(IntegratedShell.WindowsPowerShell))
+            {
+                Skip = "Windows PowerShell 5.1 is not installed";
+            }
+        }
     }
 
     /// <summary>Skips on machines without Windows PowerShell 5.1.</summary>
