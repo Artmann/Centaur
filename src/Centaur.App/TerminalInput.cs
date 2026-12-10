@@ -36,6 +36,45 @@ public sealed class TerminalInput
         this.parser = parser;
     }
 
+    /// <summary>Where the bytes go. The pane's shell; tests swap in a recorder, since a shell
+    /// that was never started has nowhere to write.</summary>
+    public Action<byte[]> Send
+    {
+        get => send ?? shell.Send;
+        init => send = value;
+    }
+
+    Action<byte[]>? send;
+
+    /// <summary>
+    /// Registers the picker list's keys. Each declines when the list has no use for it - Down
+    /// with no ghost showing, Enter or Esc with the list closed - so the key reaches the shell
+    /// exactly as before.
+    /// </summary>
+    public KeyShortcutTable AddSuggestionKeys(KeyShortcutTable table) =>
+        table
+            .Add(Key.Down, KeyModifiers.None, OpenOrMoveDown)
+            .Add(Key.Up, KeyModifiers.None, () => suggestions.MoveSelection(-1))
+            .Add(Key.Enter, KeyModifiers.None, AcceptListSelection)
+            .Add(Key.Tab, KeyModifiers.None, AcceptSuggestion)
+            .Add(Key.Escape, KeyModifiers.None, suggestions.CloseList);
+
+    /// <summary>
+    /// A key the shortcut table does not route still has to close the list when it edits the
+    /// line behind its back: a Ctrl or Alt combination - a paste, a copy, a shell binding - or
+    /// Shift+Insert. A bare modifier is only the start of a chord, so it leaves the list alone.
+    /// </summary>
+    public void NoteKeyDown(Key key, KeyModifiers modifiers)
+    {
+        var chord =
+            (modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0
+            || (key == Key.Insert && modifiers == KeyModifiers.Shift);
+        if (chord && !IsModifierKey(key) && suggestions.List.IsOpen)
+        {
+            suggestions.Clear();
+        }
+    }
+
     /// <summary>The bytes a key press sends, or null when the key has nothing to send.</summary>
     public byte[]? Encode(Key key, KeyModifiers modifiers) =>
         modifiers.HasFlag(KeyModifiers.Control)
@@ -46,22 +85,62 @@ public sealed class TerminalInput
     /// tab - which is what the user wanted when there is nothing to accept.</summary>
     public bool AcceptSuggestion()
     {
+        if (AcceptListSelection())
+        {
+            return true;
+        }
+
         var ghost = suggestions.TakeGhost();
         if (ghost == null)
         {
             return false;
         }
 
-        shell.Send(Encoding.UTF8.GetBytes(ghost));
+        Send(Encoding.UTF8.GetBytes(ghost));
         return true;
     }
+
+    // Enter or Tab in the list: the highlighted command goes on the line without its Enter,
+    // so the user can still edit it before running it.
+    bool AcceptListSelection()
+    {
+        var remainder = suggestions.TakeSelection();
+        if (remainder == null)
+        {
+            return false;
+        }
+
+        if (remainder.Length > 0)
+        {
+            Send(Encoding.UTF8.GetBytes(remainder));
+        }
+
+        return true;
+    }
+
+    // A read-only pane would drop whatever the list accepted, so it does not open one.
+    bool OpenOrMoveDown() =>
+        suggestions.List.IsOpen
+            ? suggestions.MoveSelection(1)
+            : !shell.IsReadOnly && suggestions.OpenList();
+
+    static bool IsModifierKey(Key key) =>
+        key
+            is Key.LeftCtrl
+                or Key.RightCtrl
+                or Key.LeftAlt
+                or Key.RightAlt
+                or Key.LeftShift
+                or Key.RightShift
+                or Key.LWin
+                or Key.RWin;
 
     /// <summary>A command picked out of reverse search is treated exactly like one the user
     /// typed: it joins the history and is sent with its Enter already attached.</summary>
     public void RunCommand(string command)
     {
         PublishUnlessIntegrated(command);
-        shell.Send(Encoding.UTF8.GetBytes(command + "\r"));
+        Send(Encoding.UTF8.GetBytes(command + "\r"));
     }
 
     // Ctrl+A is 0x01, Ctrl+C (with nothing selected) 0x03, and so on through Ctrl+Z. Any

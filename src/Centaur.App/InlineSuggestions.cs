@@ -20,6 +20,9 @@ namespace Centaur.App;
 /// Each pane owns one of these and its own <see cref="SuggestionState"/>, so typing in one
 /// pane never moves the ghost drawn in another.
 ///
+/// It also owns the pane's picker list, opened with Down while a ghost is showing. While the
+/// list is open the ghost shows the highlighted command, so the two never disagree.
+///
 /// Shares the pane's buffer lock, because reading the typed line means reading the live grid.
 /// </summary>
 public sealed class InlineSuggestions
@@ -32,6 +35,10 @@ public sealed class InlineSuggestions
 
     ISuggestionProvider? provider;
     int promptEndColumn;
+
+    // What the user has typed at this prompt as of the last refresh, keystrokes the shell has
+    // not echoed yet included - the text the ghost and the list complete. UI thread only.
+    string typed = string.Empty;
 
     // True from Enter until the next prompt has finished being drawn.
     bool awaitingPrompt = true;
@@ -60,10 +67,21 @@ public sealed class InlineSuggestions
         this.markDirty = markDirty;
         this.directory = directory;
         Overlay = new SuggestionOverlay(state);
+        ListOverlay = new SuggestionListOverlay(
+            List,
+            () => parser.ActiveBuffer.rows,
+            OverlayTheme.DimColor
+        );
     }
 
     /// <summary>Draws this pane's ghost, and only this pane's.</summary>
     public SuggestionOverlay Overlay { get; }
+
+    /// <summary>The picker list of alternatives to the ghost.</summary>
+    public SuggestionListState List { get; } = new();
+
+    /// <summary>Draws this pane's picker list.</summary>
+    public SuggestionListOverlay ListOverlay { get; }
 
     /// <summary>
     /// Runs an action on the UI thread, in posting order. It must be the same queue the
@@ -90,6 +108,13 @@ public sealed class InlineSuggestions
         {
             promptEndColumn = parser.ActiveBuffer.cursorX;
         }
+
+        // A full-screen program took over the display: nothing on it is a prompt to complete.
+        if (parser.IsAlternateScreen && List.IsOpen)
+        {
+            List.Close();
+            state.Clear();
+        }
     }
 
     /// <summary>
@@ -104,6 +129,9 @@ public sealed class InlineSuggestions
     {
         promptEndColumn = parser.ActiveBuffer.cursorX;
         awaitingPrompt = false;
+
+        // A list opened at the previous prompt must not accept into this one.
+        List.Close();
 
         // Generation first: a keystroke landing after this read bumps it, and one landing
         // before it has already set the flag the exchange reads.
@@ -129,6 +157,7 @@ public sealed class InlineSuggestions
         Interlocked.Increment(ref inputGeneration);
         awaitingPrompt = false;
         Refresh(text, allowEmptyInput: false);
+        RefillList();
     }
 
     /// <summary>Up to <paramref name="limit"/> past commands that complete what is typed,
@@ -140,7 +169,83 @@ public sealed class InlineSuggestions
             return [];
         }
 
-        return provider.GetSuggestions(ReadTypedInput(), directory(), limit);
+        return provider.GetSuggestions(typed, directory(), limit);
+    }
+
+    /// <summary>Down at a ghost: lists the alternatives with the ghost's command highlighted.
+    /// Declines when no ghost is showing, so Down reaches the shell.</summary>
+    public bool OpenList()
+    {
+        var (ghost, column, row) = state.Read();
+        if (string.IsNullOrEmpty(ghost) || parser.IsAlternateScreen)
+        {
+            return false;
+        }
+
+        var items = Candidates(SuggestionListOverlay.MaxRows);
+        if (items.Count == 0)
+        {
+            return false;
+        }
+
+        List.Open(items, Math.Max(0, column - typed.Length), row);
+        ShowSelected();
+        return true;
+    }
+
+    /// <summary>Moves the highlight and the ghost with it. Declines when the list is closed.</summary>
+    public bool MoveSelection(int delta)
+    {
+        if (!List.IsOpen)
+        {
+            return false;
+        }
+
+        List.Move(delta);
+        ShowSelected();
+        return true;
+    }
+
+    /// <summary>
+    /// Closes the list and returns what must be typed to turn the line into the highlighted
+    /// command: empty when that is no longer safe, null when the list was not open.
+    ///
+    /// Safe means the line is still what the list was built for. The shell may since have
+    /// echoed text the pane was never told about, a paste say, and a remainder computed for
+    /// the old line would land on the new one mangled.
+    /// </summary>
+    public string? TakeSelection()
+    {
+        var selected = List.Read().SelectedItem;
+        if (selected == null)
+        {
+            return null;
+        }
+
+        List.Close();
+        state.Clear();
+        markDirty();
+
+        var onScreen = ReadTypedLine();
+        var lineUnchanged = typed.StartsWith(onScreen, StringComparison.Ordinal);
+
+        return lineUnchanged && Extends(selected, typed) ? selected[typed.Length..] : string.Empty;
+    }
+
+    /// <summary>Closes the list and puts the ghost back on the best match. Declines when the
+    /// list was not open, so Esc reaches the shell.</summary>
+    public bool CloseList()
+    {
+        var items = List.Items;
+        if (items.Count == 0)
+        {
+            return false;
+        }
+
+        ShowGhost(items[0]);
+        List.Close();
+        markDirty();
+        return true;
     }
 
     /// <summary>A command was submitted, so wait for the next prompt before suggesting again.</summary>
@@ -148,7 +253,9 @@ public sealed class InlineSuggestions
     {
         Interlocked.Exchange(ref typedSinceSubmit, 0);
         Interlocked.Increment(ref inputGeneration);
+        List.Close();
         state.Clear();
+        typed = string.Empty;
         awaitingPrompt = true;
     }
 
@@ -165,13 +272,21 @@ public sealed class InlineSuggestions
         return ghost;
     }
 
+    /// <summary>Drops the ghost and closes the list: the key that called this edits or
+    /// leaves the line in a way neither can follow.</summary>
     public void Clear()
     {
+        List.Close();
         state.Clear();
+        markDirty();
     }
 
     /// <summary>Everything typed since the prompt ended, trailing spaces trimmed.</summary>
-    public string ReadTypedInput()
+    public string ReadTypedInput() => ReadTypedLine().TrimEnd();
+
+    // Everything typed since the prompt ended, as it stands - a trailing space is part of what
+    // the next keystroke extends, so suggestions must not trim it.
+    string ReadTypedLine()
     {
         lock (bufferLock)
         {
@@ -189,7 +304,7 @@ public sealed class InlineSuggestions
                 chars[i] = row[promptEndColumn + i].character;
             }
 
-            return new string(chars).TrimEnd();
+            return new string(chars);
         }
     }
 
@@ -211,7 +326,8 @@ public sealed class InlineSuggestions
             return;
         }
 
-        var input = ReadTypedInput() + appendedText;
+        var input = ReadTypedLine() + appendedText;
+        typed = input;
         var match = Suggest(input, allowEmptyInput);
 
         if (match != null && match.Length > input.Length)
@@ -226,6 +342,49 @@ public sealed class InlineSuggestions
 
         markDirty();
     }
+
+    // Typing refilters an open list; the refresh before this already put the best match in
+    // the ghost, so the ghost follows the highlight again only once the list knows its items.
+    void RefillList()
+    {
+        if (!List.IsOpen)
+        {
+            return;
+        }
+
+        var (ghost, _, _) = state.Read();
+        List.Refill(string.IsNullOrEmpty(ghost) ? [] : Candidates(SuggestionListOverlay.MaxRows));
+        ShowSelected();
+    }
+
+    // The ghost shows the highlighted command's remainder, at the spot the ghost already
+    // occupies - right after what was typed.
+    void ShowSelected()
+    {
+        var selected = List.Read().SelectedItem;
+        if (selected != null)
+        {
+            ShowGhost(selected);
+        }
+
+        markDirty();
+    }
+
+    void ShowGhost(string command)
+    {
+        var (_, column, row) = state.Read();
+        if (Extends(command, typed))
+        {
+            state.Update(command[typed.Length..], column, row);
+        }
+    }
+
+    // Whether the command is the typed text plus more, compared the way HistoryRanking matches
+    // prefixes - so a candidate it offered for "GIT" completes it rather than being refused for
+    // its case. Anything else would leave a mangled remainder on the line.
+    static bool Extends(string command, string typed) =>
+        command.Length > typed.Length
+        && command.StartsWith(typed, StringComparison.OrdinalIgnoreCase);
 
     string? Suggest(string input, bool allowEmptyInput)
     {

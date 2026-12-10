@@ -21,12 +21,19 @@ chosen command.
 - `hist-pane` keeps each pane's ghost its own: two split panes in different folders each show
   their own suggestion, and typing in one never moves the other's.
 - `hist-accept` completes the line on `Tab`.
+- `hist-list` opens a list of up to 8 alternative commands under the prompt on `Down` while a
+  ghost is showing (above the prompt when there is no room below). `Up`/`Down` move the
+  highlight and the ghost follows it; `Enter` or `Tab` puts the highlighted command on the line
+  without running it; `Esc` closes the list. Typing refilters it. With no ghost, `Down` reaches
+  the shell unchanged.
 - `hist-search` opens the reverse-search overlay on `Ctrl+R` and filters it by query.
 - `hist-run` runs the selected entry on Enter and closes the overlay.
 
 ## How to get to it (user POV)
 
 - Start typing a command that was run before, and press `Tab` to accept the ghost completion.
+- With a ghost showing, press `Down` to pick a different past command from a short list, then
+  `Enter` or `Tab` to put it on the line.
 - Press `Ctrl+R` in a pane, type to filter, move with `Up`/`Down`, press Enter to run or `Esc`
   to dismiss.
 
@@ -65,6 +72,19 @@ Preconditions:
   then `& $c shot -Name 45-ghost`. The remainder of the past command is drawn dimmed after the
   caret. Run `& $c key -Combo tab` and `& $c shot -Name 46-ghost-accepted`; the dimmed text
   becomes real input on the line.
+- **Pick an alternative from the list.** Needs two recorded commands sharing a prefix: run
+  `'centaur-one' | Set-Content one.txt` and `'centaur-two' | Set-Content two.txt` in
+  `<run>/workdir`. Type `& $c type -Text "'centaur"`, then `& $c key -Combo down` and
+  `& $c shot -Name 48-suggestion-list`. A bordered list sits on the rows under the prompt, its
+  commands lined up under the typed `'centaur`, the first row highlighted with a blue bar on its
+  left, and the ghost after the caret matches that row. `& $c key -Combo down` then
+  `& $c shot -Name 49-list-moved`: the highlight is on the second row and the ghost changed
+  with it. `& $c key -Combo enter` then `& $c shot -Name 50-list-accepted`: the list is gone,
+  the chosen command is on the line in full, and it has **not** run (no new prompt below it).
+  Clear the line with `& $c key -Combo escape` before moving on.
+- **Close it without picking.** Type a prefix again, `& $c key -Combo down`, then
+  `& $c key -Combo escape` and `& $c shot -Name 51-list-closed`. The list is gone, the line
+  holds only what was typed, and the ghost shows the best match again.
 - **See the empty-prompt suggestion.** After `'centaur-verified' | Set-Content marker.txt` has
   run in `<run>/workdir`, press Enter on an empty line so a fresh prompt is drawn, then
   `& $c shot -Name 47-prompt-ghost`. A whole command run in this folder - the most-used one,
@@ -73,7 +93,7 @@ Preconditions:
 - **Confirm the folder was recorded.** In `<run>/workdir` run `mkdir sub` then `cd sub`, and
   read `& $c state`. The `cd sub` entry's `Directory` is `<run>/workdir`, the folder it ran in,
   not `<run>/workdir/sub` where the next prompt lands.
-- **Proof set.** `40-reverse-search.png` through `47-prompt-ghost.png`, the `state` dump of
+- **Proof set.** `40-reverse-search.png` through `51-list-closed.png`, the `state` dump of
   `command-history.json`, and the re-created `<run>/workdir/marker.txt`.
 
 ## Gotchas
@@ -86,6 +106,12 @@ Preconditions:
   history and then drive reverse search over it.
 - `Tab` accepts the ghost suggestion before the shell ever sees it, so `Tab` does not do the
   shell's own completion while a suggestion is showing.
+- While the list is open, `Up`, `Down`, `Enter`, `Tab` and `Esc` belong to it, not the shell.
+  `Enter` there inserts the command; a second `Enter` (list closed) is what runs it.
+- The list closes on its own when a command is submitted, a new prompt is drawn, a full-screen
+  program starts, the pane loses focus, or any of `Backspace`, `Delete`, `Left`, `Home`, `End`
+  or a Ctrl/Alt combination is pressed. A screenshot taken after any of those shows no list,
+  which is correct.
 - The empty-prompt ghost needs shell integration (OSC 133;B marks where the prompt ends). A
   pane without it shows nothing until the first character is typed, which is correct.
 - The suggestion only appears for a genuine prefix match of a recorded command. A typo in the

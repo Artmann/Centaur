@@ -30,7 +30,7 @@ sealed class OverlayTheme
         // Nudged towards the foreground rather than taken from the palette, so one formula
         // works both ways round: on a light theme this darkens the card slightly against the
         // page, on a dark one it lightens it. A palette entry would only ever do one of those.
-        Card = Blend(theme.Background, theme.Foreground, 0.06);
+        Card = Blend(theme.Background, theme.Foreground, CardAmount);
         Hairline = Blend(theme.Background, theme.Foreground, 0.16);
 
         // Everything below is solved for a contrast ratio against the card rather than blended
@@ -44,6 +44,9 @@ sealed class OverlayTheme
         Edge = Solve(theme.Background, theme.Foreground, Card.Color, BoundaryContrast);
         Dim = Solve(theme.Background, theme.Foreground, Card.Color, MinimumContrast);
     }
+
+    // How far the card sits off the page, towards the foreground.
+    const double CardAmount = 0.06;
 
     /// <summary>WCAG AA for body text. Everything painted in <see cref="Dim"/> is body text.</summary>
     public const double MinimumContrast = 4.5;
@@ -103,14 +106,16 @@ sealed class OverlayTheme
     /// <summary>Mixes <paramref name="amount"/> of <paramref name="towards"/> into
     /// <paramref name="color"/>, opaquely - these sit over the terminal, so a translucent
     /// surface would show the panes through the settings page.</summary>
-    static SolidColorBrush Blend(uint color, uint towards, double amount)
+    static SolidColorBrush Blend(uint color, uint towards, double amount) =>
+        new(BlendColor(color, towards, amount));
+
+    // Brush-free, so it can run on the render thread: a brush is an AvaloniaObject.
+    static Color BlendColor(uint color, uint towards, double amount)
     {
         var from = Color.FromUInt32(color);
         var to = Color.FromUInt32(towards);
 
-        return new SolidColorBrush(
-            Color.FromRgb(Mix(from.R, to.R), Mix(from.G, to.G), Mix(from.B, to.B))
-        );
+        return Color.FromRgb(Mix(from.R, to.R), Mix(from.G, to.G), Mix(from.B, to.B));
 
         byte Mix(byte a, byte b) => (byte)Math.Round(a + ((b - a) * amount));
     }
@@ -131,19 +136,35 @@ sealed class OverlayTheme
     /// so the first amount that passes is also the quietest one that does - which is what these
     /// colours want: as close to the surface as the requirement allows.
     /// </summary>
-    static SolidColorBrush Solve(uint color, uint towards, Color against, double target)
+    static SolidColorBrush Solve(uint color, uint towards, Color against, double target) =>
+        new(SolveColor(color, towards, against, target));
+
+    static Color SolveColor(uint color, uint towards, Color against, double target)
     {
         for (var step = 10; step < 100; step++)
         {
-            var candidate = Blend(color, towards, step / 100.0).Color;
+            var candidate = BlendColor(color, towards, step / 100.0);
             if (Contrast(candidate, against) >= target)
             {
-                return new SolidColorBrush(candidate);
+                return candidate;
             }
         }
 
-        return new SolidColorBrush(Color.FromUInt32(towards));
+        return Color.FromUInt32(towards);
     }
+
+    /// <summary>
+    /// <see cref="Dim"/> as a plain ARGB value, for surfaces Skia paints on the render thread -
+    /// the picker list draws its unselected rows in it, as reverse search does.
+    /// </summary>
+    public static uint DimColor(TerminalTheme theme) =>
+        SolveColor(
+                theme.Background,
+                theme.Foreground,
+                BlendColor(theme.Background, theme.Foreground, CardAmount),
+                MinimumContrast
+            )
+            .ToUInt32();
 
     /// <summary>The WCAG 2.1 contrast ratio between two opaque colours, 1.0 to 21.0.</summary>
     public static double Contrast(Color a, Color b)

@@ -98,6 +98,10 @@ public class TerminalControl : Control, IPaneTerminal
         // A right-click a program received must not also open our menu. Shift+right-click
         // routes local, so the menu stays reachable.
         AddHandler(ContextRequestedEvent, (_, e) => e.Handled = mouse.SuppressContextMenu);
+
+        // A list left open behind another pane, a menu or an overlay would accept into
+        // whatever the line holds by the time focus comes back.
+        LostFocus += (_, _) => suggestions.CloseList();
     }
 
     // The pty and everything hanging off it: output goes to the parser, a keystroke puts the
@@ -145,14 +149,17 @@ public class TerminalControl : Control, IPaneTerminal
 
     // Ordered: the first entry that accepts the key wins, and anything not claimed here
     // falls through to the bytes the shell expects. Ctrl+Shift+P sits above the generic
-    // Ctrl+letter path so it isn't swallowed as a control byte.
+    // Ctrl+letter path so it isn't swallowed as a control byte. Tab and the picker list's
+    // keys come from the input, which declines them when there is nothing to pick.
     KeyShortcutTable BuildShortcuts()
     {
-        return new KeyShortcutTable()
+        var table = new KeyShortcutTable()
             .Add(Key.PageUp, KeyModifiers.Shift, () => surface.ScrollByPage(up: true))
             .Add(Key.PageDown, KeyModifiers.Shift, () => surface.ScrollByPage(up: false))
-            .Add(Key.Insert, KeyModifiers.Shift, clipboard.Paste)
-            .Add(Key.Tab, KeyModifiers.None, input.AcceptSuggestion)
+            .Add(Key.Insert, KeyModifiers.Shift, clipboard.Paste);
+
+        return input
+            .AddSuggestionKeys(table)
             .Add(Key.P, KeyModifiers.Control | KeyModifiers.Shift, ToggleProfiler)
             .Add(Key.C, KeyModifiers.Control, clipboard.CopyIfSelected)
             .Add(Key.V, KeyModifiers.Control, clipboard.Paste)
@@ -243,6 +250,7 @@ public class TerminalControl : Control, IPaneTerminal
             return;
         }
         closed = true;
+        suggestions.CloseList();
         shell.Stop();
         appearance.Dispose();
     }
@@ -355,6 +363,7 @@ public class TerminalControl : Control, IPaneTerminal
             return;
         }
 
+        input.NoteKeyDown(e.Key, e.KeyModifiers);
         if (shortcuts.TryHandle(e.Key, e.KeyModifiers))
         {
             e.Handled = true;
@@ -406,6 +415,7 @@ public class TerminalControl : Control, IPaneTerminal
         [
             .. host.GetProviders<IRenderOverlay>(),
             suggestions.Overlay,
+            suggestions.ListOverlay,
         ];
 
         var snapStart = profiler.Enabled ? Stopwatch.GetTimestamp() : 0;
