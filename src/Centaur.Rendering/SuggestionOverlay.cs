@@ -16,13 +16,7 @@ public class SuggestionOverlay : IRenderOverlay
         this.state = state;
     }
 
-    public void Render(
-        SKCanvas canvas,
-        float canvasWidth,
-        TerminalTheme theme,
-        SKFont baseFont,
-        SKTypeface typeface
-    )
+    public void Render(SKCanvas canvas, float canvasWidth, TerminalTheme theme, CellGrid grid)
     {
         var (text, col, row) = state.Read();
         if (string.IsNullOrEmpty(text))
@@ -33,13 +27,9 @@ public class SuggestionOverlay : IRenderOverlay
         ghostPaint ??= new SKPaint { IsAntialias = true };
         ghostPaint.Color = new SKColor(theme.Palette[8]).WithAlpha(128);
 
-        var cellWidth = baseFont.MeasureText("M");
-        var cellHeight = baseFont.Size * 1.2f;
-        var textYOffset = cellHeight - (cellHeight - baseFont.Size) / 2;
+        var x = col * grid.CellWidth;
+        var y = row * grid.CellHeight + grid.TextYOffset;
 
-        var x = col * cellWidth;
-        var y = row * cellHeight + textYOffset;
-
-        canvas.DrawText(text, x, y, baseFont, ghostPaint);
+        canvas.DrawText(text, x, y, grid.Font, ghostPaint);
     }
 }

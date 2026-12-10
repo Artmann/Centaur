@@ -52,13 +52,7 @@ public sealed class SuggestionListOverlay : IRenderOverlay
 
     public int Priority => 500;
 
-    public void Render(
-        SKCanvas canvas,
-        float canvasWidth,
-        TerminalTheme theme,
-        SKFont baseFont,
-        SKTypeface typeface
-    )
+    public void Render(SKCanvas canvas, float canvasWidth, TerminalTheme theme, CellGrid grid)
     {
         var list = state.Read();
         if (!list.IsOpen)
@@ -80,15 +74,13 @@ public sealed class SuggestionListOverlay : IRenderOverlay
 
         firstItem = placed.FirstItem;
         paint ??= new SKPaint { IsAntialias = true };
-        var cellWidth = baseFont.MeasureText("M");
-        var cellHeight = baseFont.Size * 1.2f;
-        var panel = Place(list, placed, canvasWidth, cellWidth, cellHeight);
+        var panel = Place(list, placed, canvasWidth, grid);
 
         DrawPanel(canvas, panel, theme);
 
         canvas.Save();
         canvas.ClipRect(panel);
-        var frame = new Frame(canvas, theme, baseFont, panel, cellWidth, cellHeight);
+        var frame = new Frame(canvas, theme, grid, panel);
         for (var i = 0; i < placed.Count; i++)
         {
             var item = placed.FirstItem + i;
@@ -137,10 +129,10 @@ public sealed class SuggestionListOverlay : IRenderOverlay
         SuggestionListSnapshot list,
         ListRows rows,
         float canvasWidth,
-        float cellWidth,
-        float cellHeight
+        CellGrid grid
     )
     {
+        var (_, _, cellWidth, cellHeight, _) = grid;
         var longest = 0;
         foreach (var item in list.Items)
         {
@@ -155,18 +147,12 @@ public sealed class SuggestionListOverlay : IRenderOverlay
     }
 
     // What every row of one frame shares.
-    readonly record struct Frame(
-        SKCanvas Canvas,
-        TerminalTheme Theme,
-        SKFont Font,
-        SKRect Panel,
-        float CellWidth,
-        float CellHeight
-    );
+    readonly record struct Frame(SKCanvas Canvas, TerminalTheme Theme, CellGrid Grid, SKRect Panel);
 
     void DrawRow(Frame frame, int index, string command, bool isSelected)
     {
-        var (canvas, theme, font, panel, cellWidth, cellHeight) = frame;
+        var (canvas, theme, grid, panel) = frame;
+        var cellHeight = grid.CellHeight;
         var top = panel.Top + index * cellHeight;
         if (isSelected)
         {
@@ -179,10 +165,15 @@ public sealed class SuggestionListOverlay : IRenderOverlay
             );
         }
 
-        var textYOffset = cellHeight - (cellHeight - font.Size) / 2;
         paint!.Style = SKPaintStyle.Fill;
         paint.Color = new SKColor(isSelected ? theme.Foreground : Dim(theme));
-        canvas.DrawText(command, panel.Left + cellWidth, top + textYOffset, font, paint);
+        canvas.DrawText(
+            command,
+            panel.Left + grid.CellWidth,
+            top + grid.TextYOffset,
+            grid.Font,
+            paint
+        );
     }
 
     void DrawPanel(SKCanvas canvas, SKRect panel, TerminalTheme theme)

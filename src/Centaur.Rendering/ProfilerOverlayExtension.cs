@@ -56,13 +56,7 @@ public class ProfilerOverlayExtension : IExtension, IRenderOverlay
         return Task.CompletedTask;
     }
 
-    public void Render(
-        SKCanvas canvas,
-        float canvasWidth,
-        TerminalTheme theme,
-        SKFont baseFont,
-        SKTypeface typeface
-    )
+    public void Render(SKCanvas canvas, float canvasWidth, TerminalTheme theme, CellGrid grid)
     {
         if (!profiler.Enabled || textPaint == null || bgPaint == null || barPaint == null)
         {
@@ -70,7 +64,7 @@ public class ProfilerOverlayExtension : IExtension, IRenderOverlay
         }
 
         var s = profiler.GetDisplaySnapshot();
-        EnsureFont(baseFont, typeface);
+        EnsureFont(grid.Font, grid.Typeface);
         ProfilerStages.Fill(stages, s);
 
         var lineHeight = font!.Size * 1.4f;

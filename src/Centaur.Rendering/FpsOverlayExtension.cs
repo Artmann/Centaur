@@ -39,20 +39,14 @@ public class FpsOverlayExtension : IExtension, IRenderOverlay
         return Task.CompletedTask;
     }
 
-    public void Render(
-        SKCanvas canvas,
-        float canvasWidth,
-        TerminalTheme theme,
-        SKFont baseFont,
-        SKTypeface typeface
-    )
+    public void Render(SKCanvas canvas, float canvasWidth, TerminalTheme theme, CellGrid grid)
     {
         if (fpsPaint == null || fpsBgPaint == null)
         {
             return;
         }
 
-        fpsFont ??= new SKFont(typeface, baseFont.Size * 0.85f);
+        fpsFont ??= new SKFont(grid.Typeface, grid.Font.Size * 0.85f);
 
         frameCount++;
         var elapsed = fpsStopwatch.Elapsed.TotalSeconds;

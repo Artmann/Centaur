@@ -22,6 +22,9 @@ public class TerminalRenderer : IDisposable
     public float cellWidth { get; }
     public float cellHeight { get; }
 
+    /// <summary>The cell metrics the grid is laid out on, as overlays receive them.</summary>
+    public CellGrid Grid { get; }
+
     /// <summary>
     /// True when the last rendered frame contained at least one cell with SGR 5/6 (blink) set.
     /// The control uses this to keep the frame scheduler's heartbeat running so the blink phase
@@ -71,6 +74,7 @@ public class TerminalRenderer : IDisposable
         cellHeight = fontSize * this.appearance.LineHeight;
         var textYOffset = cellHeight - (cellHeight - font.Size) / 2;
 
+        Grid = new CellGrid(font, typeface, cellWidth, cellHeight, textYOffset);
         glyphs = new GlyphPainter(font, cellWidth, cellHeight, textYOffset);
         decorations = new CellDecorationPainter(font, cellWidth, cellHeight, textYOffset);
     }
@@ -246,7 +250,7 @@ public class TerminalRenderer : IDisposable
 
         foreach (var overlay in overlays)
         {
-            overlay.Render(canvas, canvasWidth, theme, font, typeface);
+            overlay.Render(canvas, canvasWidth, theme, Grid);
         }
     }
 
