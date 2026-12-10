@@ -11,6 +11,8 @@ its label, and closes them. The strip and the active tab survive a restart.
 - `tabs-rename` edits a tab title in place on double-click.
 - `tabs-close` closes the focused pane, and with it the tab when it was the last pane.
 - `tabs-persist` restores the tab list and active index after a restart.
+- `tabs-window-drag` moves the window from the strip's empty stretch, and double-clicking that
+  stretch maximizes or restores it, as the bare title bar does with one tab.
 
 ## How to get to it (user POV)
 
@@ -20,6 +22,7 @@ its label, and closes them. The strip and the active tab survive a restart.
 - Click a tab's label to activate it.
 - Double-click a tab's label to rename it, then press Enter.
 - Press `Ctrl+W` to close the focused pane.
+- Drag the empty part of the strip, right of the last tab, to move the window.
 
 ## Driving it with control-centaur.ps1
 
@@ -45,6 +48,10 @@ Preconditions:
 - **Rename.** Double-click the active label and type. Run `& $c click -X 146 -Y 17 -Count 2`,
   `& $c type -Text "renamed"`, `& $c key -Combo enter`, then
   `& $c shot -Name 13-tab-renamed`. The label reads `renamed`.
+- **Move the window from the strip.** With two tabs open, run
+  `& $c drag -X 600 -Y 18 -ToX 700 -ToY 68`. The window's top-left moves by `+100,+50`; read it
+  with `GetWindowRect` on the run's `hwnd`, since `shot` captures the client area only. Dragging
+  a tab label instead must leave the window where it is and reorder the tabs.
 - **Prove persistence.** Run `& $c stop`, then `& $c state`. The `session.json` dump lists both
   tabs in order with `"Title": "renamed"` on the second and `"ActiveTabIndex": 1`. The dump must
   come after `stop`: the app flushes its final session in the `Closed` handler.

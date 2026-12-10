@@ -96,24 +96,35 @@ public partial class MainWindow : Window
         // Set here rather than in the markup so the page and its title name one font stack.
         windowTitle.FontFamily = OverlayControls.UiFont;
 
-        titleBar.PointerPressed += (_, e) =>
-        {
-            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-            {
-                if (e.ClickCount == 2)
-                {
-                    ToggleMaximized();
-                }
-                else
-                {
-                    BeginMoveDrag(e);
-                }
-            }
-        };
+        titleBar.PointerPressed += OnTitleBarPressed;
+
+        // The strip lies over the drag region as its sibling, not its child, so a press on its
+        // empty stretch never reaches the region beneath. Tabs and the add button handle their
+        // own presses; whatever bubbles up unhandled is bare title bar.
+        tabBar.PointerPressed += OnTitleBarPressed;
 
         minimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
         maximizeButton.Click += (_, _) => ToggleMaximized();
         closeButton.Click += (_, _) => Close();
+    }
+
+    /// <summary>Left-drag moves the window; a double-click maximizes or restores it.</summary>
+    void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Handled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximized();
+        }
+        else
+        {
+            BeginMoveDrag(e);
+        }
     }
 
     void ToggleMaximized() =>
