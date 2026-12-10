@@ -37,4 +37,29 @@ public static class ConfigPaths
 
     public static string For(string fileName, Func<string, string?>? readEnvironment = null) =>
         Path.Combine(Root(readEnvironment), fileName);
+
+    /// <summary>
+    /// The user's own PSReadLine history, which is PowerShell's file rather than Centaur state,
+    /// so it is resolved from the real profile. <c>CENTAUR_PSREADLINE_HISTORY</c> redirects it
+    /// for verification runs.
+    /// </summary>
+    public static string PowerShellHistoryFile(Func<string, string?>? readEnvironment = null)
+    {
+        var read = readEnvironment ?? Environment.GetEnvironmentVariable;
+        var overridden = read("CENTAUR_PSREADLINE_HISTORY");
+
+        if (!string.IsNullOrWhiteSpace(overridden))
+        {
+            return overridden;
+        }
+
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Microsoft",
+            "Windows",
+            "PowerShell",
+            "PSReadLine",
+            "ConsoleHost_history.txt"
+        );
+    }
 }

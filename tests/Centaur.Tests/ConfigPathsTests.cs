@@ -51,4 +51,29 @@ public class ConfigPathsTests
 
         Assert.Equal(@"C:\verify\config\session.json", path);
     }
+
+    [Fact]
+    public void PowerShellHistoryFile_HonoursOverride()
+    {
+        var path = ConfigPaths.PowerShellHistoryFile(name =>
+            name == "CENTAUR_PSREADLINE_HISTORY" ? @"C:\verify\ps.txt" : null
+        );
+
+        Assert.Equal(@"C:\verify\ps.txt", path);
+    }
+
+    [Fact]
+    public void PowerShellHistoryFile_WithoutOverride_IsPSReadLinesFileUnderApplicationData()
+    {
+        var expected = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Microsoft",
+            "Windows",
+            "PowerShell",
+            "PSReadLine",
+            "ConsoleHost_history.txt"
+        );
+
+        Assert.Equal(expected, ConfigPaths.PowerShellHistoryFile(_ => null));
+    }
 }

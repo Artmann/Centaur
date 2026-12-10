@@ -29,6 +29,8 @@ Preconditions:
   [run a command](./run-command.md) recipe leaves
   `'centaur-verified' | Set-Content marker.txt` in history.
 - `<run>/config/command-history.json` is the run's own file, not the user's.
+- `launch` points `CENTAUR_PSREADLINE_HISTORY` at an empty `<run>/config/psreadline-history.txt`, so the
+  one-time import of PowerShell's history reads that file and never the user's own.
 
 - **Confirm the command was recorded.** Run `& $c state`. The `command-history.json` dump lists
   the submitted command.

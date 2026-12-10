@@ -114,6 +114,48 @@ public class CommandHistory
         }
     }
 
+    /// <summary>
+    /// Seeds history from commands run elsewhere, oldest first. Each distinct command becomes
+    /// one folder-less entry counted by its occurrences, dated by its last position so the
+    /// order survives, and never dated earlier than an entry already there.
+    /// </summary>
+    public void Import(IReadOnlyList<string> commands)
+    {
+        var now = clock();
+        var lastPosition = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < commands.Count; i++)
+        {
+            lastPosition[commands[i]] = i;
+            counts[commands[i]] = counts.GetValueOrDefault(commands[i]) + 1;
+        }
+
+        lock (gate)
+        {
+            foreach (var (command, position) in lastPosition.OrderBy(p => p.Value))
+            {
+                var usedAt = now.AddSeconds(position - commands.Count);
+                var index = entries.FindIndex(e => sameKey(e, command, null));
+                if (index >= 0)
+                {
+                    var existing = entries[index];
+                    entries[index] = existing with
+                    {
+                        Count = existing.Count + counts[command],
+                        LastUsed = existing.LastUsed > usedAt ? existing.LastUsed : usedAt,
+                    };
+                    continue;
+                }
+
+                entries.Add(new HistoryEntry(commands[position], null, counts[command], usedAt));
+                if (entries.Count > maxEntries)
+                {
+                    evictLowestScore(now);
+                }
+            }
+        }
+    }
+
     public IReadOnlyList<string> Suggest(string input, string? directory, int limit) =>
         HistoryRanking.Rank(Entries, input, NormalizeDirectory(directory), clock(), limit);
 

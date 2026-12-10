@@ -1,0 +1,126 @@
+using Centaur.App;
+using Centaur.Core.Hosting;
+using Centaur.Core.Terminal;
+using Xunit;
+
+namespace Centaur.Tests;
+
+public class PowerShellHistoryImportTests : TempDirectory
+{
+    [Fact]
+    public void Parse_SkipsBlankLines()
+    {
+        var commands = PowerShellHistoryImport.Parse(["ls", "", "   ", "pwd"]);
+
+        Assert.Equal(["ls", "pwd"], commands);
+    }
+
+    [Fact]
+    public void Parse_JoinsBacktickContinuations()
+    {
+        var commands = PowerShellHistoryImport.Parse(["Get-Thing `", "  -Flag", "ls"]);
+
+        Assert.Equal(["Get-Thing `\n  -Flag", "ls"], commands);
+    }
+
+    [Fact]
+    public void Parse_KeepsDuplicates()
+    {
+        var commands = PowerShellHistoryImport.Parse(["ls", "pwd", "ls"]);
+
+        Assert.Equal(["ls", "pwd", "ls"], commands);
+    }
+
+    [Fact]
+    public void Import_CountsRepeats_AndOrdersByLastOccurrence()
+    {
+        var now = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        var history = new CommandHistory(clock: () => now);
+
+        history.Import(["ls", "pwd", "ls", "git status"]);
+
+        var entries = history.Entries;
+        Assert.Equal(3, entries.Count);
+        var ls = entries.Single(e => e.Command == "ls");
+        Assert.Equal(2, ls.Count);
+        Assert.Null(ls.Directory);
+        Assert.Equal(["pwd", "ls", "git status"], history.GetAll());
+    }
+
+    [Fact]
+    public void Import_NeverMovesAnExistingEntryBackwards()
+    {
+        var now = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        var history = new CommandHistory(clock: () => now);
+        history.Record("ls", null);
+
+        history.Import(["ls", "pwd"]);
+
+        Assert.Equal(now, history.Entries.Single(e => e.Command == "ls").LastUsed);
+    }
+
+    [Fact]
+    public async Task Activate_ImportsOnce_ThenSetsFlag()
+    {
+        var psPath = TempFile("ps.txt");
+        File.WriteAllLines(psPath, ["ls", "pwd", "ls"]);
+        var historyPath = TempFile("history.json");
+        var notifications = new RecordingNotifications();
+
+        var history = new CommandHistory(historyPath);
+        var extension = new SuggestionExtension(history, notifications, psPath);
+        await extension.ActivateAsync(new ExtensionHost());
+
+        Assert.True(history.ImportedPowerShellHistory);
+        Assert.Equal(2, history.Entries.Count);
+        Assert.Empty(notifications.Shown);
+
+        var reloaded = new CommandHistory(historyPath);
+        reloaded.Load();
+        Assert.True(reloaded.ImportedPowerShellHistory);
+        var second = new SuggestionExtension(reloaded, notifications, psPath);
+        await second.ActivateAsync(new ExtensionHost());
+        Assert.Equal(2, reloaded.Entries.Single(e => e.Command == "ls").Count);
+    }
+
+    [Fact]
+    public async Task Activate_MissingFile_SetsFlagWithoutToast()
+    {
+        var notifications = new RecordingNotifications();
+        var history = new CommandHistory(TempFile("history.json"));
+        var extension = new SuggestionExtension(history, notifications, TempFile("nope.txt"));
+
+        await extension.ActivateAsync(new ExtensionHost());
+
+        Assert.True(history.ImportedPowerShellHistory);
+        Assert.Empty(notifications.Shown);
+    }
+
+    [Fact]
+    public async Task Activate_UnreadableFile_ShowsImportToast_AndSetsFlag()
+    {
+        // A directory where the file should be cannot be opened as a file.
+        var psPath = TempFile("ps.txt");
+        Directory.CreateDirectory(psPath);
+        var notifications = new RecordingNotifications();
+        var history = new CommandHistory(TempFile("history.json"));
+        var extension = new SuggestionExtension(history, notifications, psPath);
+
+        await extension.ActivateAsync(new ExtensionHost());
+
+        Assert.True(history.ImportedPowerShellHistory);
+        var (title, message, severity) = Assert.Single(notifications.Shown);
+        Assert.Equal("History Error", title);
+        Assert.Equal(NotificationSeverity.Warning, severity);
+        Assert.StartsWith(
+            $"Could not import your PowerShell history from {psPath}: ",
+            message,
+            StringComparison.Ordinal
+        );
+        Assert.EndsWith(
+            ". Suggestions will build up from the commands you run in Centaur.",
+            message,
+            StringComparison.Ordinal
+        );
+    }
+}

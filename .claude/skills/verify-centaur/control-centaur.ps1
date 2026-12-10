@@ -451,15 +451,24 @@ function Invoke-Launch {
         LastFolder     = $workDir
     } | ConvertTo-Json | Set-Content (Join-Path $configDir 'settings.json') -Encoding utf8
 
+    # An empty PSReadLine history, so the one-time import has nothing of the user's to read and
+    # the run's history starts blank.
+    $psHistory = Join-Path $configDir 'psreadline-history.txt'
+    New-Item -ItemType File -Path $psHistory -Force | Out-Null
+
     # The child inherits this. Everything the instance persists lands in the run directory,
     # which is what keeps a verification run off the user's own tabs and history.
     $previous = $env:CENTAUR_CONFIG_DIR
+    $previousPsHistory = $env:CENTAUR_PSREADLINE_HISTORY
     $env:CENTAUR_CONFIG_DIR = $configDir
+    $env:CENTAUR_PSREADLINE_HISTORY = $psHistory
     try {
         $process = Start-Process $exePath -PassThru
     } finally {
         if ($null -eq $previous) { Remove-Item Env:\CENTAUR_CONFIG_DIR -ErrorAction SilentlyContinue }
         else { $env:CENTAUR_CONFIG_DIR = $previous }
+        if ($null -eq $previousPsHistory) { Remove-Item Env:\CENTAUR_PSREADLINE_HISTORY -ErrorAction SilentlyContinue }
+        else { $env:CENTAUR_PSREADLINE_HISTORY = $previousPsHistory }
     }
 
     $deadline = (Get-Date).AddSeconds(30)
