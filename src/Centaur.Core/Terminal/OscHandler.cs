@@ -54,6 +54,16 @@ public sealed class OscHandler
     /// <summary>Fired for OSC 52 clipboard writes/clears (read requests reply instead).</summary>
     public event Action<ClipboardRequest>? ClipboardChanged;
 
+    /// <summary>Fired when OSC 7 carries a usable folder, with the decoded Windows path. Raised
+    /// on the PTY thread with the buffer lock held.</summary>
+    public event Action<string>? WorkingDirectoryReported;
+
+    /// <summary>Fired for OSC 133;B, the point where the prompt ends and the user types.</summary>
+    public event Action? PromptEnded;
+
+    /// <summary>Fired for OSC 633;E with the command line the shell is about to run, unescaped.</summary>
+    public event Action<string>? CommandReported;
+
     /// <summary>Dispatches one complete OSC payload, everything between the introducer and
     /// its terminator. <paramref name="buffer"/> is the screen currently on display, which
     /// the semantic prompt marks attach to.</summary>
@@ -72,7 +82,11 @@ public sealed class OscHandler
             return;
         }
 
-        if (!TrySetLabel(code, rest))
+        if (code == 633)
+        {
+            HandleShellIntegration(rest);
+        }
+        else if (!TrySetLabel(code, rest))
         {
             Handle(code, rest, buffer);
         }
@@ -95,6 +109,11 @@ public sealed class OscHandler
                 return true;
             case 7: // report working directory
                 WorkingDirectory = rest;
+                var path = OscCwd.ToPath(rest);
+                if (path is not null)
+                {
+                    WorkingDirectoryReported?.Invoke(path);
+                }
                 return true;
             default:
                 return false;
@@ -132,6 +151,56 @@ public sealed class OscHandler
                 HandleSemanticPrompt(rest, buffer);
                 break;
         }
+    }
+
+    /// <summary>OSC 633: only "E;{command}" is handled. The command may itself hold
+    /// semicolons, so everything after "E;" belongs to it.</summary>
+    void HandleShellIntegration(string rest)
+    {
+        if (rest.StartsWith("E;", StringComparison.Ordinal))
+        {
+            CommandReported?.Invoke(UnescapeCommand(rest[2..]));
+        }
+    }
+
+    /// <summary>Reverses the shell's escaping: "\\" is a backslash and "\xHH" is that character.</summary>
+    static string UnescapeCommand(string text)
+    {
+        if (!text.Contains('\\'))
+        {
+            return text;
+        }
+
+        var result = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '\\' && i + 1 < text.Length && text[i + 1] == '\\')
+            {
+                result.Append('\\');
+                i++;
+            }
+            else if (
+                c == '\\'
+                && i + 3 < text.Length
+                && text[i + 1] == 'x'
+                && byte.TryParse(
+                    text.AsSpan(i + 2, 2),
+                    System.Globalization.NumberStyles.AllowHexSpecifier,
+                    null,
+                    out var value
+                )
+            )
+            {
+                result.Append((char)value);
+                i += 3;
+            }
+            else
+            {
+                result.Append(c);
+            }
+        }
+        return result.ToString();
     }
 
     /// <summary>OSC 4: "{index};{spec-or-?}" sets or queries one palette entry.</summary>
@@ -227,6 +296,7 @@ public sealed class OscHandler
                 break;
             case 'B':
                 buffer.Marks[buffer.cursorY] = PromptMark.Command;
+                PromptEnded?.Invoke();
                 break;
             case 'C':
                 buffer.Marks[buffer.cursorY] = PromptMark.Output;

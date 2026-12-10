@@ -81,4 +81,48 @@ public class VtParserSemanticPromptTests
         Assert.Equal('h', buffer[0, 0].character);
         Assert.Equal('i', buffer[1, 0].character);
     }
+
+    [Fact]
+    public void Osc133_B_RaisesPromptEnded()
+    {
+        var count = 0;
+        parser.Osc.PromptEnded += () => count++;
+
+        parser.Send("\x1b]133;B\a");
+
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void Osc633_E_RaisesCommandReported_Unescaped()
+    {
+        string? command = null;
+        parser.Osc.CommandReported += text => command = text;
+
+        parser.Send("\x1b]633;E;git commit -m \\x3bfix\\x3b\a");
+
+        Assert.Equal("git commit -m ;fix;", command);
+    }
+
+    [Fact]
+    public void Osc633_E_KeepsUnescapedSemicolonsAndUnescapesBackslashes()
+    {
+        string? command = null;
+        parser.Osc.CommandReported += text => command = text;
+
+        parser.Send("\x1b]633;E;a; b \\\\ c\a");
+
+        Assert.Equal(@"a; b \ c", command);
+    }
+
+    [Fact]
+    public void Osc633_OtherSubcommands_DoNotRaiseCommandReported()
+    {
+        var raised = false;
+        parser.Osc.CommandReported += _ => raised = true;
+
+        parser.Send("\x1b]633;A\a");
+
+        Assert.False(raised);
+    }
 }

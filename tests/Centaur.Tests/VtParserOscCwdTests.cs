@@ -36,4 +36,40 @@ public class VtParserOscCwdTests
         parser.Send("\x1b]7;\a");
         Assert.Equal("", parser.Osc.WorkingDirectory);
     }
+
+    [Theory]
+    [InlineData("file://PC/C:/Users/me/My%20Code", @"C:\Users\me\My Code")]
+    [InlineData("file://PC/C:/Users/me/Kod/Åsa", @"C:\Users\me\Kod\Åsa")]
+    [InlineData("file://PC/C:/Users/me/Kod/%C3%85sa", @"C:\Users\me\Kod\Åsa")]
+    [InlineData("file://PC/C:/", @"C:\")]
+    [InlineData("file://server/share/proj", @"\\server\share\proj")]
+    [InlineData("http://x/y", null)]
+    [InlineData("", null)]
+    [InlineData("garbage", null)]
+    public void ToPath_Decodes(string payload, string? expected)
+    {
+        Assert.Equal(expected, OscCwd.ToPath(payload));
+    }
+
+    [Fact]
+    public void Osc7_RaisesWorkingDirectoryReported()
+    {
+        string? reported = null;
+        parser.Osc.WorkingDirectoryReported += path => reported = path;
+
+        parser.Send("\x1b]7;file://PC/C:/Users/me/My%20Code\a");
+
+        Assert.Equal(@"C:\Users\me\My Code", reported);
+    }
+
+    [Fact]
+    public void Osc7_NotAFileUri_DoesNotRaiseWorkingDirectoryReported()
+    {
+        var raised = false;
+        parser.Osc.WorkingDirectoryReported += _ => raised = true;
+
+        parser.Send("\x1b]7;garbage\a");
+
+        Assert.False(raised);
+    }
 }
