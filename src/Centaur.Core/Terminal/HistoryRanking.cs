@@ -72,13 +72,12 @@ public static class HistoryRanking
             return everywhere;
         }
 
-        var ancestor = entryFolder;
-        if (string.Equals(ancestor, folder, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(entryFolder, folder, StringComparison.OrdinalIgnoreCase))
         {
             return 0;
         }
 
-        var prefix = ancestor.EndsWith('\\') ? ancestor : ancestor + "\\";
+        var prefix = entryFolder.EndsWith('\\') ? entryFolder : entryFolder + "\\";
         if (!folder.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
             return everywhere;

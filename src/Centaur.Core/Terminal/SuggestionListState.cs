@@ -90,6 +90,20 @@ public sealed class SuggestionListState
         }
     }
 
+    /// <summary>Reads the list and closes it in one step, so two callers racing - the UI
+    /// thread accepting and the PTY thread closing for a new prompt - never both see it open.
+    /// </summary>
+    public SuggestionListSnapshot Take()
+    {
+        lock (syncLock)
+        {
+            var taken = Read();
+            items = [];
+            selected = 0;
+            return taken;
+        }
+    }
+
     public SuggestionListSnapshot Read()
     {
         lock (syncLock)

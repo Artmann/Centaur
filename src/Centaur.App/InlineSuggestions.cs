@@ -229,13 +229,12 @@ public sealed class InlineSuggestions
     /// </summary>
     public string? TakeSelection()
     {
-        var selected = List.Read().SelectedItem;
+        var selected = List.Take().SelectedItem;
         if (selected == null)
         {
             return null;
         }
 
-        List.Close();
         state.Clear();
         markDirty();
 
@@ -249,14 +248,13 @@ public sealed class InlineSuggestions
     /// list was not open, so Esc reaches the shell.</summary>
     public bool CloseList()
     {
-        var items = List.Items;
-        if (items.Count == 0)
+        var taken = List.Take();
+        if (!taken.IsOpen)
         {
             return false;
         }
 
-        ShowGhost(items[0]);
-        List.Close();
+        ShowGhost(taken.Items[0]);
         markDirty();
         return true;
     }
@@ -343,7 +341,7 @@ public sealed class InlineSuggestions
         typed = input;
         var match = Suggest(input, allowEmptyInput);
 
-        if (match != null && match.Length > input.Length)
+        if (match != null && Extends(match, input))
         {
             var (column, row) = GhostPosition(appendedText);
             state.Update(match[input.Length..], column, row);

@@ -60,6 +60,47 @@ public class SuggestionListStateTests
     }
 
     [Fact]
+    public void Take_ReturnsSelectedAndCloses()
+    {
+        var list = new SuggestionListState();
+        list.Open(["a1", "a2"], 0, 0);
+        list.Move(1);
+
+        Assert.Equal("a2", list.Take().SelectedItem);
+        Assert.False(list.IsOpen);
+        Assert.False(list.Take().IsOpen);
+    }
+
+    /// <summary>The UI thread takes the selection while the PTY thread may close the list for
+    /// a new prompt. Whoever gets there first wins; the selection is never handed out twice.</summary>
+    [Fact]
+    public void Take_RacingTakers_OnlyOneGetsTheSelection()
+    {
+        var list = new SuggestionListState();
+        for (var round = 0; round < 2000; round++)
+        {
+            list.Open(["a1"], 0, 0);
+            var winners = 0;
+            using var start = new Barrier(2);
+            void Taker()
+            {
+                start.SignalAndWait();
+                if (list.Take().IsOpen)
+                {
+                    Interlocked.Increment(ref winners);
+                }
+            }
+
+            var other = new Thread(Taker);
+            other.Start();
+            Taker();
+            other.Join();
+
+            Assert.Equal(1, winners);
+        }
+    }
+
+    [Fact]
     public void Close_ForgetsItems()
     {
         var list = new SuggestionListState();

@@ -74,10 +74,7 @@ public class TerminalControl : Control, IPaneTerminal
             surface.BufferLock,
             frames.MarkDirty,
             () => shell.WorkingDirectory
-        )
-        {
-            Post = action => Dispatcher.UIThread.Post(action),
-        };
+        );
         surface.Parser.Osc.PromptEnded += suggestions.NotePromptEnded;
         input = new TerminalInput(shell, suggestions, host.Events, surface.Parser);
         mouse = new TerminalMouse(surface, shell);

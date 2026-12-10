@@ -107,6 +107,20 @@ public class InlineSuggestionsTests : TempDirectory
         Assert.Equal(("git status", 12, 0), pane.State.Read());
     }
 
+    /// <summary>A prompt that writes a space after its end mark leaves whitespace as the typed
+    /// line. The folder's command does not start with it, so slicing it would drop letters.</summary>
+    [Fact]
+    public void PromptEnded_WhitespaceAfterMark_ShowsNoMangledGhost()
+    {
+        RecordTimes("git status", @"C:\Code", 3);
+        var pane = CreatePane(() => @"C:\Code");
+
+        pane.Output(@"PS C:\Code>" + promptEnd + " ");
+        pane.DrainUiThread();
+
+        Assert.Null(pane.State.Read().text);
+    }
+
     [Fact]
     public void PromptEnded_NoFolderHistory_ShowsNothing()
     {
