@@ -60,6 +60,43 @@ public class PowerShellHistoryImportTests : TempDirectory
     }
 
     [Fact]
+    public void Import_PastCap_KeepsHighestScoring()
+    {
+        var now = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        var history = new CommandHistory(clock: () => now);
+        history.Record("kept", @"C:\Code");
+        history.Record("kept", @"C:\Code");
+        history.Record("ls", null);
+        var commands = Enumerable.Range(0, 5000).Select(i => $"command-{i}").ToList();
+        commands.Add("ls");
+
+        history.Import(commands);
+
+        var entries = history.Entries;
+        Assert.Equal(5000, entries.Count);
+        Assert.Contains(entries, e => e.Command == "kept" && e.Count == 2);
+        Assert.Equal(2, entries.Single(e => e.Command == "ls").Count);
+        Assert.Contains(entries, e => e.Command == "command-4999");
+        // The oldest imported commands score lowest and are the ones dropped.
+        Assert.DoesNotContain(entries, e => e.Command == "command-0");
+        Assert.DoesNotContain(entries, e => e.Command == "command-1");
+        Assert.Equal(5000, entries.Select(e => (e.Command, e.Directory)).Distinct().Count());
+    }
+
+    [Fact]
+    public void Import_LargeHistory_IsLinear()
+    {
+        var history = new CommandHistory();
+        var commands = Enumerable.Range(0, 50_000).Select(i => $"command-{i}").ToList();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        history.Import(commands);
+
+        Assert.Equal(5000, history.Entries.Count);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
     public void Import_SkipsMultiLineCommands()
     {
         var history = new CommandHistory();

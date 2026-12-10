@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Centaur.Core.Terminal;
@@ -140,11 +141,11 @@ public class CommandHistory
 
         lock (gate)
         {
+            var folderless = indexFolderless();
             foreach (var (command, position) in lastPosition.OrderBy(p => p.Value))
             {
                 var usedAt = now.AddSeconds(position - commands.Count);
-                var index = entries.FindIndex(e => sameKey(e, command, null));
-                if (index >= 0)
+                if (folderless.TryGetValue(command, out var index))
                 {
                     var existing = entries[index];
                     entries[index] = existing with
@@ -156,12 +157,45 @@ public class CommandHistory
                 }
 
                 entries.Add(new HistoryEntry(commands[position], null, counts[command], usedAt));
-                if (entries.Count > maxEntries)
-                {
-                    evictLowestScore(now);
-                }
+                folderless[command] = entries.Count - 1;
+            }
+
+            keepHighestScoring(now);
+        }
+    }
+
+    // Folder-less entries' positions by command, so a merge is one pass however long either
+    // side is. Call with the gate held.
+    Dictionary<string, int> indexFolderless()
+    {
+        var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Directory == null)
+            {
+                index.TryAdd(entries[i].Command, i);
             }
         }
+
+        return index;
+    }
+
+    // Drops the lowest-scoring entries past the cap in one sort, keeping the rest in order.
+    void keepHighestScoring(DateTime now)
+    {
+        if (entries.Count <= maxEntries)
+        {
+            return;
+        }
+
+        var kept = Enumerable
+            .Range(0, entries.Count)
+            .OrderByDescending(i => HistoryRanking.Score(entries[i], now))
+            .Take(maxEntries)
+            .ToHashSet();
+        var survivors = entries.Where((_, i) => kept.Contains(i)).ToList();
+        entries.Clear();
+        entries.AddRange(survivors);
     }
 
     public IReadOnlyList<string> Suggest(string input, string? directory, int limit) =>
@@ -231,7 +265,8 @@ public class CommandHistory
     string setAside(string path, Exception loadError)
     {
         var reason = loadError.Message.TrimEnd('.', ' ');
-        var copy = $"{path}.unreadable-{clock().ToLocalTime():yyyyMMddHHmmss}";
+        var stamp = clock().ToLocalTime().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+        var copy = $"{path}.unreadable-{stamp}";
         try
         {
             File.Copy(path, copy, overwrite: false);

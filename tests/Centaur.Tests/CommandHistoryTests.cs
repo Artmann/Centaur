@@ -1,3 +1,4 @@
+using System.Globalization;
 using Centaur.Core.Terminal;
 using Xunit;
 
@@ -180,7 +181,8 @@ public class CommandHistoryTests : TempDirectory
         Assert.False(history.ImportedPowerShellHistory);
         var copy = Assert.Single(Directory.GetFiles(TempDir, "history.json.unreadable-*"));
         Assert.Equal(
-            "history.json.unreadable-" + t0.ToLocalTime().ToString("yyyyMMddHHmmss"),
+            "history.json.unreadable-"
+                + t0.ToLocalTime().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture),
             Path.GetFileName(copy)
         );
         Assert.Equal("not valid json {{{", File.ReadAllText(copy));
@@ -212,7 +214,9 @@ public class CommandHistoryTests : TempDirectory
         var history = new CommandHistory(filePath, clock: () => t0);
         // A directory squatting on the copy's name makes the copy fail.
         Directory.CreateDirectory(
-            filePath + ".unreadable-" + t0.ToLocalTime().ToString("yyyyMMddHHmmss")
+            filePath
+                + ".unreadable-"
+                + t0.ToLocalTime().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)
         );
 
         var error = Assert.Throws<HistoryLoadException>(history.Load);
