@@ -114,33 +114,8 @@ public class CommandHistory
         }
     }
 
-    public string? FindMatch(string prefix)
-    {
-        if (string.IsNullOrWhiteSpace(prefix))
-        {
-            return null;
-        }
-
-        lock (gate)
-        {
-            string? best = null;
-            var bestTime = DateTime.MinValue;
-            foreach (var entry in entries)
-            {
-                if (
-                    entry.Command.Length > prefix.Length
-                    && entry.Command.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                    && entry.LastUsed >= bestTime
-                )
-                {
-                    best = entry.Command;
-                    bestTime = entry.LastUsed;
-                }
-            }
-
-            return best;
-        }
-    }
+    public IReadOnlyList<string> Suggest(string input, string? directory, int limit) =>
+        HistoryRanking.Rank(Entries, input, NormalizeDirectory(directory), clock(), limit);
 
     public IReadOnlyList<string> GetAll()
     {
@@ -237,20 +212,13 @@ public class CommandHistory
         entry.Command.Equals(command, StringComparison.OrdinalIgnoreCase)
         && string.Equals(entry.Directory, folder, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Frequency halved every 14 days of disuse; shared by eviction and ranking.</summary>
-    public static double Score(HistoryEntry entry, DateTime now)
-    {
-        var ageDays = Math.Max(0, (now - entry.LastUsed).TotalDays);
-        return entry.Count * Math.Pow(0.5, ageDays / 14.0);
-    }
-
     void evictLowestScore(DateTime now)
     {
         var victim = -1;
         var lowest = double.MaxValue;
         for (var i = 0; i < entries.Count - 1; i++)
         {
-            var score = Score(entries[i], now);
+            var score = HistoryRanking.Score(entries[i], now);
             if (score < lowest)
             {
                 lowest = score;

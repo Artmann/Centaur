@@ -47,7 +47,8 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
             return null;
         }
 
-        return history.FindMatch(currentInput);
+        var suggestions = history.Suggest(currentInput, null, 1);
+        return suggestions.Count > 0 ? suggestions[0] : null;
     }
 
     public void RecordCommand(string command)

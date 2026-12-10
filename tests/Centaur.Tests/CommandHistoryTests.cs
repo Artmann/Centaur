@@ -180,52 +180,23 @@ public class CommandHistoryTests : TempDirectory
     }
 
     [Fact]
-    public void FindMatch_ReturnsMostRecentMatchingCommand()
+    public void Suggest_PrefersCurrentFolderThenFrecency()
     {
-        var history = new CommandHistory();
-        history.Record("git add .", null);
-        history.Record("git commit", null);
+        var history = new CommandHistory(clock: () => t0);
+        history.Record("git add .", @"C:\Other");
+        history.Record("git add .", @"C:\Other");
+        history.Record("git commit", @"C:\Code");
 
-        var match = history.FindMatch("gi");
-
-        Assert.Equal("git commit", match);
+        Assert.Equal(["git commit", "git add ."], history.Suggest("git", @"c:\code\", 5));
     }
 
     [Fact]
-    public void FindMatch_ReturnsNull_WhenNoMatch()
-    {
-        var history = new CommandHistory();
-        history.Record("git add .", null);
-
-        Assert.Null(history.FindMatch("xyz"));
-    }
-
-    [Fact]
-    public void FindMatch_ReturnsNull_ForEmptyPrefix()
+    public void Suggest_BlankInputWithoutFolder_IsEmpty()
     {
         var history = new CommandHistory();
         history.Record("git add .", null);
 
-        Assert.Null(history.FindMatch(""));
-        Assert.Null(history.FindMatch("  "));
-    }
-
-    [Fact]
-    public void FindMatch_IsCaseInsensitive()
-    {
-        var history = new CommandHistory();
-        history.Record("Git Add .", null);
-
-        Assert.Equal("Git Add .", history.FindMatch("git"));
-    }
-
-    [Fact]
-    public void FindMatch_SkipsExactMatch()
-    {
-        var history = new CommandHistory();
-        history.Record("git", null);
-
-        Assert.Null(history.FindMatch("git"));
+        Assert.Empty(history.Suggest("", null, 5));
     }
 
     [Fact]
