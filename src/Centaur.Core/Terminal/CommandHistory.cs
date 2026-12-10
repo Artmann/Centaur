@@ -237,15 +237,20 @@ public class CommandHistory
         entry.Command.Equals(command, StringComparison.OrdinalIgnoreCase)
         && string.Equals(entry.Directory, folder, StringComparison.OrdinalIgnoreCase);
 
-    // Frequency decayed by age, so a once-run command from a year ago goes before a fresh one.
+    /// <summary>Frequency halved every 14 days of disuse; shared by eviction and ranking.</summary>
+    public static double Score(HistoryEntry entry, DateTime now)
+    {
+        var ageDays = Math.Max(0, (now - entry.LastUsed).TotalDays);
+        return entry.Count * Math.Pow(0.5, ageDays / 14.0);
+    }
+
     void evictLowestScore(DateTime now)
     {
         var victim = -1;
         var lowest = double.MaxValue;
         for (var i = 0; i < entries.Count - 1; i++)
         {
-            var ageDays = Math.Max(0, (now - entries[i].LastUsed).TotalDays);
-            var score = entries[i].Count / (1 + ageDays);
+            var score = Score(entries[i], now);
             if (score < lowest)
             {
                 lowest = score;

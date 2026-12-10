@@ -87,6 +87,31 @@ public class CommandHistoryTests : TempDirectory
     }
 
     [Fact]
+    public void Record_OverCap_UsesHalfLifeScore()
+    {
+        var now = t0.AddDays(-20);
+        var history = new CommandHistory(clock: () => now);
+        for (var i = 0; i < 4; i++)
+        {
+            history.Record("frequent-but-stale", null);
+        }
+
+        now = t0.AddDays(-2);
+        history.Record("recent-once", null);
+        now = t0;
+        for (var i = 0; i < 4998; i++)
+        {
+            history.Record($"command-{i}", null);
+        }
+
+        history.Record("new", null);
+
+        Assert.Equal(5000, history.Entries.Count);
+        Assert.Contains(history.Entries, e => e.Command == "frequent-but-stale");
+        Assert.DoesNotContain(history.Entries, e => e.Command == "recent-once");
+    }
+
+    [Fact]
     public void Load_OldStringArrayFile_MigratesInOrder()
     {
         var filePath = Path.Combine(TempDir, "history.json");
