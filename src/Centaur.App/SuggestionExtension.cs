@@ -48,9 +48,11 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
         return Task.CompletedTask;
     }
 
+    // After a failed load the in-memory history is empty, and importing would save it over
+    // the file the user may still want back.
     void importPowerShellHistory()
     {
-        if (history.ImportedPowerShellHistory)
+        if (history.ImportedPowerShellHistory || history.LoadFailed)
         {
             return;
         }
@@ -67,7 +69,7 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
         {
             notifications.Show(
                 "History Error",
-                $"Could not import your PowerShell history from {powerShellHistoryPath}: {ex.Message}. Suggestions will build up from the commands you run in Centaur.",
+                $"Could not import your PowerShell history from {powerShellHistoryPath}: {ex.Message.TrimEnd('.', ' ')}. Suggestions will build up from the commands you run in Centaur.",
                 NotificationSeverity.Warning
             );
         }

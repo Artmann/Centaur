@@ -60,6 +60,28 @@ public class PowerShellHistoryImportTests : TempDirectory
     }
 
     [Fact]
+    public void Import_SkipsMultiLineCommands()
+    {
+        var history = new CommandHistory();
+
+        history.Import(
+            PowerShellHistoryImport.Parse(["Get-Thing `", "  -Flag", "ls", "echo a\r\nb"])
+        );
+
+        Assert.Equal(["ls"], history.GetAll());
+    }
+
+    [Fact]
+    public void Import_SkipsTrailingBacktickAtEndOfFile()
+    {
+        var history = new CommandHistory();
+
+        history.Import(PowerShellHistoryImport.Parse(["ls", "Get-Thing `"]));
+
+        Assert.Equal(["ls"], history.GetAll());
+    }
+
+    [Fact]
     public async Task Activate_ImportsOnce_ThenSetsFlag()
     {
         var psPath = TempFile("ps.txt");
@@ -122,5 +144,30 @@ public class PowerShellHistoryImportTests : TempDirectory
             message,
             StringComparison.Ordinal
         );
+        Assert.DoesNotContain("..", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Activate_LoadFailed_SkipsImport_AndOriginalSurvives()
+    {
+        var psPath = TempFile("ps.txt");
+        File.WriteAllLines(psPath, ["ls", "pwd"]);
+        var historyPath = TempFile("history.json");
+        File.WriteAllText(historyPath, "not valid json {{{");
+        var notifications = new RecordingNotifications();
+        var history = new CommandHistory(historyPath);
+        var extension = new SuggestionExtension(history, notifications, psPath);
+
+        await extension.ActivateAsync(new ExtensionHost());
+
+        Assert.Empty(history.Entries);
+        Assert.False(history.ImportedPowerShellHistory);
+        Assert.Equal("not valid json {{{", File.ReadAllText(historyPath));
+        var copy = Assert.Single(Directory.GetFiles(TempDir, "history.json.unreadable-*"));
+        var (title, message, severity) = Assert.Single(notifications.Shown);
+        Assert.Equal("History Error", title);
+        Assert.Equal(NotificationSeverity.Warning, severity);
+        Assert.StartsWith("Could not load command history: ", message, StringComparison.Ordinal);
+        Assert.Contains(copy, message, StringComparison.Ordinal);
     }
 }

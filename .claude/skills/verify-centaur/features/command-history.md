@@ -166,5 +166,12 @@ Preconditions:
 - A pane launched with integration that has not reported a folder 10 s after its first output
   shows a `Shell Integration` warning toast, once per app run. Seeing it under the default
   PowerShell means the integration script failed to load, not that the toast is wrong.
+- A `command-history.json` that cannot be read is never saved over. Centaur copies it beside
+  itself as `command-history.json.unreadable-<yyyyMMddHHmmss>`, starts an empty history, skips
+  the PSReadLine import that launch, and shows a `History Error` toast naming the copy. If the
+  copy cannot be made it saves no history that session instead.
+- Multi-line commands are never recorded, imported or suggested: accepting one would send each
+  line to the shell as its own Enter. A PSReadLine entry joined with backticks is skipped on
+  import, which is correct.
 - The run's history file starts empty. A recipe that assumes the user's history is present is
   testing the wrong file and its isolation has failed - check `& $c doctor`.

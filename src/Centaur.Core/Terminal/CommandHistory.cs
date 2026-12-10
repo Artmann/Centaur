@@ -14,6 +14,10 @@ public class CommandHistory
     readonly Func<DateTime> clock;
     bool importedPowerShellHistory;
 
+    // Set when an unreadable file could not be copied aside: saving would then destroy the
+    // only copy of the user's history, so nothing is written for the rest of the session.
+    bool saveBlocked;
+
     public CommandHistory(
         string? filePath = null,
         Action<Exception>? onError = null,
@@ -43,6 +47,9 @@ public class CommandHistory
             }
         }
     }
+
+    /// <summary>True once <see cref="Load"/> found a file it could not read.</summary>
+    public bool LoadFailed { get; private set; }
 
     public IReadOnlyList<HistoryEntry> Entries
     {
@@ -83,7 +90,7 @@ public class CommandHistory
 
     public void Record(string command, string? directory)
     {
-        if (string.IsNullOrWhiteSpace(command))
+        if (!isRecordable(command))
         {
             return;
         }
@@ -122,6 +129,7 @@ public class CommandHistory
     public void Import(IReadOnlyList<string> commands)
     {
         var now = clock();
+        commands = commands.Where(isImportable).ToList();
         var lastPosition = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < commands.Count; i++)
@@ -181,6 +189,11 @@ public class CommandHistory
         }
     }
 
+    /// <summary>
+    /// Reads the history file. A file that cannot be read is copied aside before anything can
+    /// save over it, history starts empty, <see cref="LoadFailed"/> is set, and a
+    /// <see cref="HistoryLoadException"/> says where the copy went.
+    /// </summary>
     public void Load()
     {
         if (filePath == null || !File.Exists(filePath))
@@ -207,10 +220,35 @@ public class CommandHistory
             {
                 entries.Clear();
                 importedPowerShellHistory = false;
+                LoadFailed = true;
             }
 
-            onError?.Invoke(ex);
+            throw new HistoryLoadException(setAside(filePath, ex), ex);
         }
+    }
+
+    // Copies the unreadable file beside itself and returns the message for the user.
+    string setAside(string path, Exception loadError)
+    {
+        var reason = loadError.Message.TrimEnd('.', ' ');
+        var copy = $"{path}.unreadable-{clock().ToLocalTime():yyyyMMddHHmmss}";
+        try
+        {
+            File.Copy(path, copy, overwrite: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            lock (gate)
+            {
+                saveBlocked = true;
+            }
+
+            return $"{path}: {reason}. Centaur could not keep a copy of it ({ex.Message.TrimEnd('.', ' ')}), "
+                + "so it will not save history this session. Fix or delete that file, then restart Centaur.";
+        }
+
+        return $"{path}: {reason}. Centaur kept a copy at {copy} and started a new history. "
+            + $"To get your old commands back, fix that copy and move it over {path} while Centaur is closed.";
     }
 
     public void Save()
@@ -218,6 +256,11 @@ public class CommandHistory
         HistoryDocument document;
         lock (gate)
         {
+            if (saveBlocked)
+            {
+                return;
+            }
+
             document = new HistoryDocument
             {
                 Entries = entries.ToList(),
@@ -233,11 +276,17 @@ public class CommandHistory
         if (root.ValueKind != JsonValueKind.Array)
         {
             var document = root.Deserialize<HistoryDocument>();
-            return ([.. document?.Entries ?? []], document?.ImportedPowerShellHistory ?? false);
+            var usable = (document?.Entries ?? []).Where(e =>
+                e != null && isRecordable(e.Command) && e.Count >= 1
+            );
+            return ([.. usable], document?.ImportedPowerShellHistory ?? false);
         }
 
         // The pre-folder format was a bare list of commands, oldest first.
-        var commands = root.Deserialize<List<string>>() ?? [];
+        var commands = (root.Deserialize<List<string?>>() ?? [])
+            .Where(isRecordable)
+            .Select(c => c!)
+            .ToList();
         var now = clock();
         var migrated = new List<HistoryEntry>();
         for (var i = 0; i < commands.Count; i++)
@@ -249,6 +298,13 @@ public class CommandHistory
 
         return (migrated, false);
     }
+
+    // A command spanning lines would reach the shell as several Enters when accepted.
+    static bool isRecordable(string? command) =>
+        !string.IsNullOrWhiteSpace(command) && command.IndexOfAny(['\r', '\n']) < 0;
+
+    // A PSReadLine continuation left open at the end of the file is half a command.
+    static bool isImportable(string command) => isRecordable(command) && !command.EndsWith('`');
 
     static bool sameKey(HistoryEntry entry, string command, string? folder) =>
         entry.Command.Equals(command, StringComparison.OrdinalIgnoreCase)

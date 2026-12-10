@@ -66,6 +66,18 @@ public class CommandHistoryTests : TempDirectory
         Assert.Empty(history.Entries);
     }
 
+    [Theory]
+    [InlineData("echo a\nb")]
+    [InlineData("echo a\r\nb")]
+    [InlineData("echo a\r")]
+    public void Record_MultiLine_IsIgnored(string command)
+    {
+        var history = new CommandHistory();
+        history.Record(command, @"C:\Code");
+
+        Assert.Empty(history.Entries);
+    }
+
     [Fact]
     public void Record_OverCap_EvictsLowestScore()
     {
@@ -155,17 +167,99 @@ public class CommandHistoryTests : TempDirectory
     }
 
     [Fact]
-    public void Load_CorruptFile_ReportsErrorAndStartsEmpty()
+    public void Load_CorruptFile_SetsItAsideAndStartsEmpty()
     {
         var filePath = Path.Combine(TempDir, "history.json");
         File.WriteAllText(filePath, "not valid json {{{");
-        Exception? reported = null;
+        var history = new CommandHistory(filePath, clock: () => t0);
 
-        var history = new CommandHistory(filePath, ex => reported = ex);
+        var error = Assert.Throws<HistoryLoadException>(history.Load);
+
+        Assert.Empty(history.Entries);
+        Assert.True(history.LoadFailed);
+        Assert.False(history.ImportedPowerShellHistory);
+        var copy = Assert.Single(Directory.GetFiles(TempDir, "history.json.unreadable-*"));
+        Assert.Equal(
+            "history.json.unreadable-" + t0.ToLocalTime().ToString("yyyyMMddHHmmss"),
+            Path.GetFileName(copy)
+        );
+        Assert.Equal("not valid json {{{", File.ReadAllText(copy));
+        Assert.Equal("not valid json {{{", File.ReadAllText(filePath));
+        Assert.Contains(copy, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("..", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_CorruptFile_SavingAfterwardsKeepsTheCopy()
+    {
+        var filePath = Path.Combine(TempDir, "history.json");
+        File.WriteAllText(filePath, "not valid json {{{");
+        var history = new CommandHistory(filePath, clock: () => t0);
+        Assert.Throws<HistoryLoadException>(history.Load);
+
+        history.Record("ls", null);
+        history.Save();
+
+        var copy = Assert.Single(Directory.GetFiles(TempDir, "history.json.unreadable-*"));
+        Assert.Equal("not valid json {{{", File.ReadAllText(copy));
+    }
+
+    [Fact]
+    public void Load_CopyCannotBeMade_BlocksSaving()
+    {
+        var filePath = Path.Combine(TempDir, "history.json");
+        File.WriteAllText(filePath, "not valid json {{{");
+        var history = new CommandHistory(filePath, clock: () => t0);
+        // A directory squatting on the copy's name makes the copy fail.
+        Directory.CreateDirectory(
+            filePath + ".unreadable-" + t0.ToLocalTime().ToString("yyyyMMddHHmmss")
+        );
+
+        var error = Assert.Throws<HistoryLoadException>(history.Load);
+        history.Record("ls", null);
+        history.Save();
+
+        Assert.Equal("not valid json {{{", File.ReadAllText(filePath));
+        Assert.Contains("will not save", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_DropsMalformedRows()
+    {
+        var filePath = Path.Combine(TempDir, "history.json");
+        File.WriteAllText(
+            filePath,
+            """
+            {"Entries":[
+              {"Command":null,"Directory":null,"Count":1,"LastUsed":"2026-01-01T00:00:00Z"},
+              {"Directory":null,"Count":1,"LastUsed":"2026-01-01T00:00:00Z"},
+              {"Command":"   ","Directory":null,"Count":1,"LastUsed":"2026-01-01T00:00:00Z"},
+              {"Command":"zero","Directory":null,"Count":0,"LastUsed":"2026-01-01T00:00:00Z"},
+              {"Command":"two\nlines","Directory":null,"Count":1,"LastUsed":"2026-01-01T00:00:00Z"},
+              {"Command":"git status","Directory":null,"Count":2,"LastUsed":"2026-01-01T00:00:00Z"}
+            ],"ImportedPowerShellHistory":true}
+            """
+        );
+        var history = new CommandHistory(filePath, clock: () => t0);
+
         history.Load();
 
-        Assert.NotNull(reported);
-        Assert.Empty(history.Entries);
+        var entry = Assert.Single(history.Entries);
+        Assert.Equal("git status", entry.Command);
+        Assert.False(history.LoadFailed);
+        Assert.Equal(["git status"], history.Suggest("git", null, 5));
+    }
+
+    [Fact]
+    public void Load_OldStringArrayFile_DropsNullAndMultiLineCommands()
+    {
+        var filePath = Path.Combine(TempDir, "history.json");
+        File.WriteAllText(filePath, "[\"a\",null,\"b\\r\\nc\",\"d\"]");
+
+        var history = new CommandHistory(filePath, clock: () => t0);
+        history.Load();
+
+        Assert.Equal(["a", "d"], history.GetAll());
     }
 
     [Theory]
