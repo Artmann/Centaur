@@ -24,12 +24,12 @@ public class SuggestionListRoutingTests : TempDirectory
     readonly KeyShortcutTable shortcuts;
     readonly List<byte[]> sent = [];
     readonly object bufferLock = new();
+    readonly Queue<Action> posted = new();
 
     public SuggestionListRoutingTests()
     {
         var theme = CatppuccinThemes.Macchiato;
         parser = new VtParser(new ScreenBuffer(80, 24, theme), theme);
-        var posted = new Queue<Action>();
         suggestions = new InlineSuggestions(ghost, parser, bufferLock, () => { }, () => @"C:\Code")
         {
             Provider = new SuggestionExtension(history, notifications, TempFile("ps.txt")),
@@ -50,6 +50,12 @@ public class SuggestionListRoutingTests : TempDirectory
         Record("npm test", 1);
 
         Output(@"PS C:\Code> " + promptEnd);
+        Drain();
+    }
+
+    // Runs what the pane posted to the UI thread.
+    void Drain()
+    {
         while (posted.Count > 0)
         {
             posted.Dequeue()();
@@ -276,5 +282,20 @@ public class SuggestionListRoutingTests : TempDirectory
 
         Assert.False(suggestions.List.IsOpen);
         Assert.Equal("[B", Sent());
+    }
+
+    [Fact]
+    public void ReverseSearchRun_ThenNextEmptyPrompt_ShowsTheFolderGhost()
+    {
+        // Typed at the prompt first, then Ctrl+R picked a command and ran it.
+        suggestions.NoteTypedText("n");
+        Output("n");
+        input.RunCommand("npm test");
+
+        Output("\r\n" + @"PS C:\Code> " + promptEnd);
+        Drain();
+
+        Assert.Equal("npm test\r", Sent());
+        Assert.Equal(("git status", 12, 1), ghost.Read());
     }
 }

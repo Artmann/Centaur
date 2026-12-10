@@ -136,10 +136,11 @@ public sealed class TerminalInput
                 or Key.RWin;
 
     /// <summary>A command picked out of reverse search is treated exactly like one the user
-    /// typed: it joins the history and is sent with its Enter already attached.</summary>
+    /// typed: it is submitted the way Enter submits one, and sent with its Enter already
+    /// attached.</summary>
     public void RunCommand(string command)
     {
-        PublishUnlessIntegrated(command);
+        NoteSubmitted(command);
         Send(Encoding.UTF8.GetBytes(command + "\r"));
     }
 
@@ -185,13 +186,16 @@ public sealed class TerminalInput
 
     // Without integration, Enter is the only moment the typed line is still on screen and
     // known to be complete, so history and directory tracking both hang off it.
-    void CaptureSubmittedCommand()
+    void CaptureSubmittedCommand() => NoteSubmitted(suggestions.ReadTypedInput());
+
+    // Everything that hangs off a command being submitted, by Enter or by reverse search:
+    // history, directory tracking, and the suggestions waiting for the next prompt.
+    void NoteSubmitted(string? command)
     {
-        var input = suggestions.ReadTypedInput();
-        if (!string.IsNullOrWhiteSpace(input))
+        if (!string.IsNullOrWhiteSpace(command))
         {
-            PublishUnlessIntegrated(input.Trim());
-            shell.NoteCommandSubmitted(input.Trim());
+            PublishUnlessIntegrated(command.Trim());
+            shell.NoteCommandSubmitted(command.Trim());
         }
 
         suggestions.NoteCommandSubmitted();
