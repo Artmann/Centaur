@@ -5,7 +5,7 @@ using Xunit;
 namespace Centaur.Tests;
 
 /// <summary>
-/// Saved tabs and panes, proven against the real app: each test starts Centaur.App.exe on a
+/// Saved tabs and panes, proven against the real app: each test starts Centaur.exe on a
 /// seeded layout, does to it what a user, a crash or a Windows restart would, and reads back
 /// what was saved - and, where it matters, starts it again to see the layout come back.
 /// </summary>

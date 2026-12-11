@@ -34,7 +34,7 @@ Preconditions:
 - `Test-Path "$env:LOCALAPPDATA\Centaur"` is `False`. If it is `True` the user has Centaur
   installed: stop, because installing and updating over it would replace their copy and close
   their windows.
-- No `Centaur.App` process is running from `%LocalAppData%\Centaur`.
+- No `Centaur` process is running from `%LocalAppData%\Centaur`.
 - `vpk` is installed at the version in `Centaur.App.csproj`
   (`dotnet tool install -g vpk --version 1.2.161`).
 - `GithubSource` in `VelopackUpdater.cs` is switched to `prerelease: true` for the run, and
@@ -48,19 +48,19 @@ Steps:
   for `0.0.1-velopack.1` and `0.0.1-velopack.2`.
 - Release each one the way CI does. Push its tag, then run
   `gh release create v<v> --draft --prerelease` (the draft is what release-please leaves). Then
-  run `vpk download github`, `vpk pack -u Centaur -v <v> -p <dir> -e Centaur.App.exe`, and
+  run `vpk download github`, `vpk pack -u Centaur -v <v> -p <dir> -e Centaur.exe`, and
   `vpk upload github --tag v<v> --merge --publish --pre`. The release is published with
   `releases.win.json`, and the second one also carries a delta package of a few hundred KB.
 - `updates-install`: set `CENTAUR_CONFIG_DIR` to a scratch folder and run the first release's
-  `Centaur-win-Setup.exe`. One `Centaur.App` runs from
-  `%LocalAppData%\Centaur\current\Centaur.App.exe`, and its `ProductVersion` is
+  `Centaur-win-Setup.exe`. One `Centaur` runs from
+  `%LocalAppData%\Centaur\current\Centaur.exe`, and its `ProductVersion` is
   `0.0.1-velopack.1`.
 - `updates-download`: wait about 40 seconds. `%LocalAppData%\Centaur\packages` gains
   `Centaur-0.0.1-velopack.2-full.nupkg`.
 - `updates-guard`: start the installed exe a second time. Both PIDs stay alive on
   `0.0.1-velopack.1`, and the package stays in `packages`.
 - `updates-apply`: close both windows by PID, then start the installed exe once. Within about 10
-  seconds one `Centaur.App` with a window runs on `0.0.1-velopack.2`.
+  seconds one `Centaur` with a window runs on `0.0.1-velopack.2`.
 - Clean up. Close it by PID. Run `& "$env:LOCALAPPDATA\Centaur\Update.exe" --uninstall --silent`.
   Run `gh release delete v<v> --yes --cleanup-tag` for both releases, and revert the
   `prerelease` switch.

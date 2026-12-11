@@ -13,6 +13,17 @@
     <!-- Embedded in the exe's win32 resources, which is what Explorer, the taskbar and
          Alt+Tab read. Regenerate with tools/build-icon.ps1 after changing the artwork. -->
     <ApplicationIcon>Assets\centaur.ico</ApplicationIcon>
+    <!-- The exe is what Windows Search, Task Manager and the portable zip show, so it is named
+         for the product rather than the project. RootNamespace keeps the code's namespace. -->
+    <AssemblyName>Centaur</AssemblyName>
+    <RootNamespace>Centaur.App</RootNamespace>
+    <!-- Win32 version resource: Task Manager and the taskbar's jump list show FileDescription,
+         Explorer's Details tab shows the rest. Without these they fall back to the assembly name. -->
+    <Product>Centaur</Product>
+    <AssemblyTitle>Centaur</AssemblyTitle>
+    <Description>Centaur</Description>
+    <Company>Christoffer Artmann</Company>
+    <Copyright>Copyright © Christoffer Artmann</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

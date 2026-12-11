@@ -69,7 +69,7 @@ jobs:
             --packId Centaur `
             --packVersion $env:VERSION `
             --packDir publish `
-            --mainExe Centaur.App.exe `
+            --mainExe Centaur.exe `
             --icon src/Centaur.App/Assets/centaur.ico `
             --packTitle Centaur `
             -o Releases

@@ -74,7 +74,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $verifyRoot = Join-Path $repoRoot '.verify'
-$exePath = Join-Path $repoRoot 'src\Centaur.App\bin\Debug\net9.0-windows\Centaur.App.exe'
+$exePath = Join-Path $repoRoot 'src\Centaur.App\bin\Debug\net9.0-windows\Centaur.exe'
 $userConfigDir = Join-Path $env:APPDATA 'Centaur'
 
 # ---------------------------------------------------------------- Win32 interop
@@ -215,7 +215,7 @@ function Get-OurProcess($state) {
     $process = Get-Process -Id $state.processId -ErrorAction SilentlyContinue
     if (-not $process) { return $null }
     # A dead PID gets reused. Never signal a process just because it has the right number.
-    if ($process.ProcessName -ne 'Centaur.App') { return $null }
+    if ($process.ProcessName -ne 'Centaur') { return $null }
     if ($process.StartTime.ToUniversalTime().Ticks -ne [int64]$state.startedTicks) { return $null }
     return $process
 }
@@ -594,7 +594,7 @@ function Invoke-Doctor {
     }
 
     # Other instances are fine now that config is per-run, but the agent should know they exist.
-    $others = @(Get-Process -Name 'Centaur.App' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $state.processId })
+    $others = @(Get-Process -Name 'Centaur' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $state.processId })
 
     # Only suspicious when nothing else could have written it.
     $userTicks = if (Test-Path $state.userSessionPath) { (Get-Item $state.userSessionPath).LastWriteTimeUtc.Ticks } else { 0 }
@@ -698,7 +698,7 @@ function Invoke-Cleanup {
     # Nothing to restore: the run never owned anything outside its own directory. The config
     # and workdir stay put - they are evidence of what the run persisted and wrote - and so
     # do the artifacts.
-    $others = @(Get-Process -Name 'Centaur.App' -ErrorAction SilentlyContinue)
+    $others = @(Get-Process -Name 'Centaur' -ErrorAction SilentlyContinue)
     if ($others.Count -gt 0) {
         Write-Host "Note: Centaur is still running (PID $($others.Id -join ', ')). This run did not start it; leaving it alone." -ForegroundColor Yellow
     }

@@ -59,10 +59,10 @@ Teardown is `& $c cleanup` (see [Cleanup](#cleanup)).
 Read-only. Run it after `launch`, and again any time the app stops responding the way the map
 says it should. It exits non-zero and lists problems if any of these fail:
 
-- the PID from `run.json` is still running, and is still `Centaur.App` started at the recorded
+- the PID from `run.json` is still running, and is still `Centaur` started at the recorded
   time (so a reused PID cannot masquerade as our instance);
 - the window handle still exists and is visible;
-- `Centaur.App.exe` has not been rebuilt since launch - a rebuild means the window on screen is
+- `Centaur.exe` has not been rebuilt since launch - a rebuild means the window on screen is
   the **old** build and anything you prove with it is a lie;
 - the run's scratch `workdir` exists;
 - `<run>/config/session.json` exists, i.e. the config override is still in force;
@@ -149,7 +149,7 @@ scratch directory the run owns; there is no external system to stub.
 it is still the process this run started - name **and** start time, so a recycled PID is not
 mistaken for ours - and sends `CloseMainWindow()`, falling back to `Kill()` after 10s.
 
-**Never kill by process name.** `Get-Process Centaur.App | Stop-Process` would take the user's
+**Never kill by process name.** `Get-Process Centaur | Stop-Process` would take the user's
 own terminal with it. If other instances are running, `cleanup` says so and leaves them alone.
 
 Cleanup deletes nothing. `artifacts/`, `config/` and `workdir/` all stay under

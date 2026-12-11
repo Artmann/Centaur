@@ -10,7 +10,7 @@ namespace Centaur.Tests;
 /// </summary>
 public class StartupUpdateTests
 {
-    const string installed = @"C:\Users\me\AppData\Local\Centaur\current\Centaur.App.exe";
+    const string installed = @"C:\Users\me\AppData\Local\Centaur\current\Centaur.exe";
 
     [Fact]
     public void Nothing_pending_means_nothing_to_apply()
@@ -63,7 +63,7 @@ public class StartupUpdateTests
                 updatePending: true,
                 1,
                 installed,
-                [(1, installed), (2, @"C:\Code\Centaur\src\Centaur.App\bin\Debug\Centaur.App.exe")]
+                [(1, installed), (2, @"C:\Code\Centaur\src\Centaur.App\bin\Debug\Centaur.exe")]
             )
         );
     }

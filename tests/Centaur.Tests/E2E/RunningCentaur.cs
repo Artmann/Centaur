@@ -5,7 +5,7 @@ using Centaur.App;
 namespace Centaur.Tests;
 
 /// <summary>
-/// A real Centaur process for end-to-end tests: the built <c>Centaur.App.exe</c>, started with
+/// A real Centaur process for end-to-end tests: the built <c>Centaur.exe</c>, started with
 /// a config directory of its own so it never reads or writes the user's session, and with
 /// <c>cmd.exe</c> as its shell so each pane is one cheap child process the test can find and
 /// kill.
@@ -43,7 +43,7 @@ sealed class RunningCentaur : IDisposable
     /// shell running, which is how a test knows the saved layout has been restored.</summary>
     public static async Task<RunningCentaur> StartAsync(string configDir, int expectedShells)
     {
-        var exe = Path.Combine(AppContext.BaseDirectory, "Centaur.App.exe");
+        var exe = Path.Combine(AppContext.BaseDirectory, "Centaur.exe");
         var info = new ProcessStartInfo(exe)
         {
             UseShellExecute = false,
