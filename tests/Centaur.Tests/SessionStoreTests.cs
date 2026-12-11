@@ -79,15 +79,128 @@ public class SessionStoreTests : TempDirectory
     }
 
     [Fact]
-    public void Load_CorruptFile_UsesDefaults()
+    public void Load_CorruptFileAndNoBackup_UsesDefaultsAndSaysWhereTheCopyWent()
     {
         var path = TempFile("session.json");
         File.WriteAllText(path, "not valid json {{{");
 
         var store = new SessionStore(path);
-        store.Load();
+        var warning = store.Load();
 
         Assert.Empty(store.Data.Tabs);
         Assert.Equal(1280, store.Data.WindowWidth);
+        var copy = Assert.Single(Directory.GetFiles(TempDir, "session.json.unreadable-*"));
+        Assert.Equal("not valid json {{{", File.ReadAllText(copy));
+        Assert.NotNull(warning);
+        Assert.Contains(copy, warning);
+    }
+
+    [Fact]
+    public void Load_ReadableFile_HasNothingToReport()
+    {
+        var path = TempFile("session.json");
+        new SessionStore(path) { Data = SplitTabSession() }.Save();
+
+        Assert.Null(new SessionStore(path).Load());
+    }
+
+    [Fact]
+    public void Save_KeepsThePreviousVersionAsABackup()
+    {
+        var path = TempFile("session.json");
+        var store = new SessionStore(path) { Data = SplitTabSession() };
+        store.Save();
+        store.Data = new SessionData();
+        store.Save();
+
+        Assert.True(File.Exists(path + ".bak"));
+        var backup = new SessionStore(path + ".bak");
+        backup.Load();
+        AssertMatchesSplitTabSession(backup.Data);
+    }
+
+    [Theory]
+    [InlineData("not valid json {{{")]
+    [InlineData("")]
+    [InlineData("null")]
+    public void Load_UnreadableFile_FallsBackToTheBackup(string damaged)
+    {
+        var path = TempFile("session.json");
+        var store = new SessionStore(path) { Data = SplitTabSession() };
+        store.Save();
+        store.Save();
+        File.WriteAllText(path, damaged);
+
+        var loaded = new SessionStore(path);
+        var warning = loaded.Load();
+
+        AssertMatchesSplitTabSession(loaded.Data);
+        Assert.NotNull(warning);
+        Assert.Contains("backup", warning, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Once the backup has been used, it goes back in place. Otherwise the damaged file
+    /// stays put until the next change, every start reports it again, and the first save moves
+    /// it into the .bak slot over the only good copy.</summary>
+    [Fact]
+    public void Load_AfterRecoveringFromTheBackup_PutsTheGoodCopyBackInPlace()
+    {
+        var path = TempFile("session.json");
+        var store = new SessionStore(path) { Data = SplitTabSession() };
+        store.Save();
+        store.Save();
+        File.WriteAllText(path, "not valid json {{{");
+
+        new SessionStore(path).Load();
+        var again = new SessionStore(path);
+
+        Assert.Null(again.Load());
+        AssertMatchesSplitTabSession(again.Data);
+        Assert.Single(Directory.GetFiles(TempDir, "session.json.unreadable-*"));
+    }
+
+    /// <summary>Deleting session.json is how a user asks for a fresh start; the backup must not
+    /// bring the old layout back behind their back.</summary>
+    [Fact]
+    public void Load_DeletedFile_DoesNotResurrectTheBackup()
+    {
+        var path = TempFile("session.json");
+        var store = new SessionStore(path) { Data = SplitTabSession() };
+        store.Save();
+        store.Save();
+        File.Delete(path);
+
+        var loaded = new SessionStore(path);
+
+        Assert.Null(loaded.Load());
+        Assert.Empty(loaded.Data.Tabs);
+    }
+
+    [Fact]
+    public void Load_MissingTabList_IsTreatedAsNoTabs()
+    {
+        var path = TempFile("session.json");
+        File.WriteAllText(path, """{ "Tabs": null, "ActiveTabIndex": 0 }""");
+
+        var store = new SessionStore(path);
+        store.Load();
+
+        Assert.NotNull(store.Data.Tabs);
+        Assert.Empty(store.Data.Tabs);
+    }
+
+    [Fact]
+    public void KeepCopy_SetsTheCurrentFileAsideForTheUser()
+    {
+        var path = TempFile("session.json");
+        new SessionStore(path) { Data = SplitTabSession() }.Save();
+
+        var copy = new SessionStore(path).KeepCopy("unrestorable");
+
+        Assert.NotNull(copy);
+        Assert.StartsWith(path + ".unrestorable-", copy);
+        var kept = new SessionStore(copy);
+        kept.Load();
+        AssertMatchesSplitTabSession(kept.Data);
     }
 }

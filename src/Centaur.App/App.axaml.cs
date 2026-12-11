@@ -44,7 +44,18 @@ public partial class App : Application
         ConfigureServices(services);
         Services = services.BuildServiceProvider();
         Services.GetRequiredService<Settings>().Load();
-        Services.GetRequiredService<SessionStore>().Load();
+        var sessionWarning = Services.GetRequiredService<SessionStore>().Load();
+        if (sessionWarning != null)
+        {
+            // Queued until the window exists to show it.
+            Services
+                .GetRequiredService<INotificationService>()
+                .Show(
+                    "Problem reading your saved tabs",
+                    sessionWarning,
+                    NotificationSeverity.Warning
+                );
+        }
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

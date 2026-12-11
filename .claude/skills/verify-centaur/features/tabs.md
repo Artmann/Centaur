@@ -10,7 +10,10 @@ its label, and closes them. The strip and the active tab survive a restart.
 - `tabs-switch` activates a tab by keyboard, by index, or by clicking its label.
 - `tabs-rename` edits a tab title in place on double-click.
 - `tabs-close` closes the focused pane, and with it the tab when it was the last pane.
-- `tabs-persist` restores the tab list and active index after a restart.
+  A pane also closes on its own about 200ms after its shell exits (`exit`, or the process is
+  killed), and the last one takes the window with it.
+- `tabs-persist` restores the tab list and active index after a restart, a crash, or a Windows
+  shutdown that kills the shells before Centaur.
 - `tabs-window-drag` moves the window from the strip's empty stretch, and double-clicking that
   stretch maximizes or restores it, as the bare title bar does with one tab.
 
@@ -79,3 +82,12 @@ Preconditions:
   sending anything else.
 - `session.json` is written on a ~400ms debounce after a layout change and flushed on close.
   Reading it mid-run can show the state before your last action.
+- **A pane whose shell exits is held in `session.json` for 5 seconds** before the save that drops
+  it goes out. That is what keeps a Windows restart, which kills the shells first, from saving
+  an empty layout. Typing `exit` and reading `state` immediately still shows the pane; wait past
+  the grace period, or `stop`, before expecting it gone. Once the window closes or Windows
+  announces a shutdown, saving stops, so a pane lost after that point is never dropped.
+- Every save keeps the previous file as `session.json.bak`. A damaged `session.json` is copied
+  aside as `session.json.unreadable-<time>`, the backup is restored over it, and a warning toast
+  names both. Deleting `session.json` (with the window closed) is how to get a fresh start; the
+  backup is not brought back in that case.

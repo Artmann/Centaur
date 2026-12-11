@@ -7,19 +7,17 @@ using Centaur.Core.Hosting;
 namespace Centaur.App;
 
 // Owned directly by MainWindow, mirroring how TabManager itself sits outside the
-// DI/extension system. Debounces window-bounds/layout changes into a single autosave so a
-// crash still restores near-current state, not just a clean close.
+// DI/extension system. When a change is written is SessionAutosave's call; this class connects
+// it to the window, the tabs and a dispatcher timer, and turns the screen into SessionData.
 public class SessionManager
 {
-    static readonly TimeSpan saveDebounce = TimeSpan.FromMilliseconds(400);
-
     readonly Window window;
     readonly TabManager tabManager;
     readonly SessionStore store;
     readonly INotificationService notifications;
     readonly DispatcherTimer saveTimer;
+    readonly SessionAutosave autosave;
     bool isRestoring = true;
-    bool hasPendingSave;
 
     public SessionManager(
         Window window,
@@ -33,26 +31,27 @@ public class SessionManager
         this.store = store;
         this.notifications = notifications;
 
-        saveTimer = new DispatcherTimer { Interval = saveDebounce };
+        saveTimer = new DispatcherTimer();
+        autosave = new SessionAutosave(Capture, Write, () => DateTime.UtcNow, ScheduleTick);
         saveTimer.Tick += (_, _) =>
         {
             saveTimer.Stop();
-            hasPendingSave = false;
-            SaveNow();
+            Guarded(autosave.Tick);
         };
 
         ApplyWindowBounds();
 
-        window.Resized += (_, _) => ScheduleSave();
-        window.PositionChanged += (_, _) => ScheduleSave();
+        window.Resized += (_, _) => OnChanged();
+        window.PositionChanged += (_, _) => OnChanged();
         window.PropertyChanged += (_, e) =>
         {
             if (e.Property == Window.WindowStateProperty)
             {
-                ScheduleSave();
+                OnChanged();
             }
         };
-        tabManager.LayoutChanged += ScheduleSave;
+        tabManager.LayoutChanged += OnChanged;
+        tabManager.ShellExited += autosave.ShellExited;
     }
 
     void ApplyWindowBounds()
@@ -129,6 +128,11 @@ public class SessionManager
     /// TabManager never sees a zero-tab state, which would close the window.</summary>
     void StartOverWithBlankTab(Exception ex)
     {
+        // The file is about to be overwritten by the blank tab, so keep what could not be
+        // restored where the user can find it.
+        var copy = store.KeepCopy("unrestorable");
+        var kept = copy == null ? "" : $" The saved layout was kept at {copy}.";
+
         var broken = tabManager.Tabs.ToArray();
         tabManager.CreateTab();
         foreach (var tab in broken)
@@ -138,37 +142,49 @@ public class SessionManager
 
         notifications.Show(
             "Session Restore Error",
-            $"Your saved tabs and panes couldn't be restored ({ex.Message}). Starting with a blank tab instead.",
+            $"Your saved tabs and panes couldn't be restored ({ex.Message}). Starting with a blank tab instead.{kept}",
             NotificationSeverity.Warning
         );
     }
 
-    void ScheduleSave()
+    void OnChanged()
     {
-        if (isRestoring)
+        if (!isRestoring)
         {
-            return;
+            autosave.Changed();
         }
-        hasPendingSave = true;
+    }
+
+    void ScheduleTick(TimeSpan delay)
+    {
         saveTimer.Stop();
+        saveTimer.Interval = delay;
         saveTimer.Start();
     }
 
-    void SaveNow()
+    /// <summary>Reading the panes back can throw; a failed save must not take the app down
+    /// with it, or go unreported.</summary>
+    void Guarded(Action save)
     {
         try
         {
-            store.Data = Capture();
-            store.Save();
+            save();
         }
         catch (Exception ex)
         {
             notifications.Show(
                 "Session Save Failed",
-                $"Could not save your current layout: {ex.Message}",
+                $"Could not save your current tabs and panes: {ex.Message}. They will be saved "
+                    + "again at the next change; if this keeps happening, restart Centaur.",
                 NotificationSeverity.Warning
             );
         }
+    }
+
+    void Write(SessionData data)
+    {
+        store.Data = data;
+        store.Save();
     }
 
     SessionData Capture()
@@ -201,15 +217,20 @@ public class SessionManager
         };
     }
 
-    // Called from MainWindow.Closed so a debounced save isn't lost on a clean close.
-    public void FlushPendingSave()
+    /// <summary>Called from MainWindow.Closed: writes what is pending, then ignores the
+    /// teardown that follows.</summary>
+    public void WindowClosed()
     {
-        if (!hasPendingSave)
-        {
-            return;
-        }
         saveTimer.Stop();
-        hasPendingSave = false;
-        SaveNow();
+        Guarded(autosave.WindowClosed);
     }
+
+    /// <summary>Windows is about to end the session; the shells are still alive.</summary>
+    public void SessionEnding()
+    {
+        saveTimer.Stop();
+        Guarded(autosave.SessionEnding);
+    }
+
+    public void SessionEndCancelled() => autosave.SessionEndCancelled();
 }

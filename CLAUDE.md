@@ -47,6 +47,23 @@
 - Never stop Centaur by process name - that takes the user's own terminal with it. Signal only
   the PID the run started
 
+## Session Persistence
+
+- `SessionAutosave` is the policy for writing `session.json`; `SessionManager` only wires it to
+  the window, the timer and `SessionStore`. Keep decisions about when to save in the policy,
+  where `SessionAutosaveTests` drives them with a fake clock
+- **A Windows restart kills the shells before Centaur**, and each dead shell closes its pane. A
+  save that runs between those closes records a shrinking layout, which is how tabs used to be
+  lost. Two things prevent it: a pane closed by its shell exiting holds saves back for
+  `ShellExitGrace`, and saving freezes for good once the window closes or Windows sends
+  `WM_QUERYENDSESSION` (`SessionEndWatcher`). Never add a save path that bypasses either
+- Saves go through `JsonFileStore` as a flushed temp file swapped in with `File.Replace`, which
+  keeps the previous version as `session.json.bak`. An unreadable `session.json` is copied aside
+  and the backup restored over it; a missing one is a fresh start and the backup is left alone
+- `SessionPersistenceE2ETests` drives the real exe with `cmd.exe` shells and kills them one at a
+  time, **slower than the debounce**. Killed all at once, the window closes before any save runs,
+  and the test passes against code that loses every tab on a real restart
+
 ## Avalonia Rendering
 
 - Avalonia uses **immediate-mode rendering** - each frame receives a fresh canvas
@@ -54,6 +71,10 @@
 - Incremental/dirty-region rendering doesn't work with `ICustomDrawOperation.Render()` because unchanged areas won't be redrawn
 - Always do full redraws in custom draw operations
 - Timer-based update coalescing (batching multiple updates into one render) is still useful for reducing flicker from rapid PTY output
+- Draw operations run on the compositor thread, after the UI thread may already have disposed
+  what they hold. `TerminalRenderer` guards `Render` and `Dispose` with one lock and draws
+  nothing once disposed; anything else a draw operation touches needs the same, or closing a
+  pane mid-frame is an access violation that takes the app down
 
 ## Extension & Provider Pattern
 

@@ -17,6 +17,10 @@ public class TabManager
     public event Action? TabsChanged;
     public event Action? LayoutChanged;
 
+    /// <summary>A pane is about to close because its shell exited. Raised before the pane is
+    /// removed, so a listener sees it ahead of the layout change the removal causes.</summary>
+    public event Action? ShellExited;
+
     public TabManager(Panel contentPanel, Action closeWindow, TerminalServices services)
     {
         this.contentPanel = contentPanel;
@@ -27,7 +31,7 @@ public class TabManager
 
     public TabItem CreateTab(string? title = null, string? initialWorkingDirectory = null)
     {
-        var factory = new TabPaneFactory(services, ClosePane);
+        var factory = new TabPaneFactory(services, ClosePane, CloseExitedPane);
         var panes = new PaneTree(factory.Create, initialWorkingDirectory);
         panes.LayoutChanged += () => LayoutChanged?.Invoke();
 
@@ -109,6 +113,12 @@ public class TabManager
         {
             CloseTab(tab.Id);
         }
+    }
+
+    void CloseExitedPane(TabItem tab, LeafPane leaf)
+    {
+        ShellExited?.Invoke();
+        ClosePane(tab, leaf);
     }
 
     public void CloseFocusedPane()

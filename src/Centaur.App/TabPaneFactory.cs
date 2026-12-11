@@ -9,11 +9,21 @@ sealed class TabPaneFactory
 {
     readonly TerminalServices services;
     readonly Action<TabItem, LeafPane> closePane;
+    readonly Action<TabItem, LeafPane> closeExitedPane;
 
-    public TabPaneFactory(TerminalServices services, Action<TabItem, LeafPane> closePane)
+    /// <param name="closePane">Closes a pane the user asked to close.</param>
+    /// <param name="closeExitedPane">Closes a pane whose shell exited. Kept apart from
+    /// <paramref name="closePane"/> because the session must not trust it straight away: a
+    /// shutdown kills every shell before it kills Centaur.</param>
+    public TabPaneFactory(
+        TerminalServices services,
+        Action<TabItem, LeafPane> closePane,
+        Action<TabItem, LeafPane> closeExitedPane
+    )
     {
         this.services = services;
         this.closePane = closePane;
+        this.closeExitedPane = closeExitedPane;
     }
 
     public TabItem? Owner { get; set; }
@@ -25,7 +35,7 @@ sealed class TabPaneFactory
         terminal.SplitRequested += direction =>
             WithLeaf(terminal, (tab, leaf) => tab.Panes.Split(leaf, direction));
         terminal.CloseRequested += () => WithLeaf(terminal, closePane);
-        terminal.PtyExited += () => WithLeaf(terminal, closePane);
+        terminal.PtyExited += () => WithLeaf(terminal, closeExitedPane);
 
         return terminal;
     }

@@ -157,7 +157,7 @@ Preconditions:
   a pane behind it. Only `Ctrl+,` and `Escape` reach the window. Close the page before driving
   any tab or pane shortcut.
 - **`settings.json` is written on every edit**, so `& $c state` mid-run is meaningful here -
-  unlike `session.json`, which is debounced and only flushed on close.
+  unlike `session.json`, which is debounced (and held for a few seconds after a shell exits).
 - **`shot` cannot photograph window opacity.** `PrintWindow` renders the window into its own
   bitmap with nothing behind it, so a translucent window comes back looking flat grey. Use
   `shot -Screen`, which grabs the real screen and shows what actually composites.

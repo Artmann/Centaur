@@ -139,9 +139,19 @@ public partial class MainWindow : Window
             sessionManager.RestoreTabsOrCreateInitial();
         };
 
+        // The native handle exists from Opened on; Loaded can come first.
+        SessionEndWatcher? sessionEndWatcher = null;
+        Opened += (_, _) =>
+            sessionEndWatcher ??= SessionEndWatcher.Attach(
+                this,
+                sessionManager.SessionEnding,
+                sessionManager.SessionEndCancelled
+            );
+
         Closed += async (_, _) =>
         {
-            sessionManager.FlushPendingSave();
+            sessionManager.WindowClosed();
+            sessionEndWatcher?.Dispose();
             await host.DisposeAsync();
         };
     }

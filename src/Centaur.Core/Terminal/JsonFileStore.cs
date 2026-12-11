@@ -12,16 +12,21 @@ public sealed class JsonFileStore<T>
     readonly string? filePath;
     readonly JsonSerializerOptions? jsonOptions;
     readonly Action<Exception>? onError;
+    readonly string? backupPath;
 
+    /// <param name="backupPath">Where each save moves the version it replaces, or null to keep
+    /// no backup.</param>
     public JsonFileStore(
         string? filePath,
         JsonSerializerOptions? jsonOptions = null,
-        Action<Exception>? onError = null
+        Action<Exception>? onError = null,
+        string? backupPath = null
     )
     {
         this.filePath = filePath;
         this.jsonOptions = jsonOptions;
         this.onError = onError;
+        this.backupPath = backupPath;
     }
 
     /// <summary>
@@ -50,6 +55,9 @@ public sealed class JsonFileStore<T>
 
     /// <summary>
     /// Writes through a temp file so an interrupted save cannot leave a truncated document behind.
+    /// The temp file is flushed to the disk itself, not just the OS cache, before it replaces the
+    /// real one: otherwise a power cut can persist the rename but not the bytes, leaving an
+    /// empty file where the document was.
     /// </summary>
     public void Save(T value)
     {
@@ -67,8 +75,20 @@ public sealed class JsonFileStore<T>
             }
 
             var tempPath = filePath + ".tmp";
-            File.WriteAllText(tempPath, JsonSerializer.Serialize(value, jsonOptions));
-            File.Move(tempPath, filePath, overwrite: true);
+            using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write))
+            {
+                JsonSerializer.Serialize(stream, value, jsonOptions);
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (backupPath != null && File.Exists(filePath))
+            {
+                File.Replace(tempPath, filePath, backupPath, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(tempPath, filePath, overwrite: true);
+            }
         }
         catch (Exception ex)
         {

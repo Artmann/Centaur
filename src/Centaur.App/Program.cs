@@ -16,6 +16,10 @@ sealed class Program
 
         StartupUpdate.ApplyIfSafe(args);
 
+        // A shutdown has to reach the window while every pane is still open; see
+        // SessionEndWatcher. If Windows refuses, SessionAutosave's grace period still holds.
+        SessionEndWatcher.AskToShutDownBeforeChildren();
+
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
