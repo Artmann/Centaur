@@ -19,6 +19,14 @@ public class TerminalRenderer : IDisposable
     readonly GlyphPainter glyphs;
     readonly CellDecorationPainter decorations;
 
+    // Render runs on Avalonia's compositor thread and Dispose on the UI thread. A frame handed
+    // over just before a pane closed, or before a font change replaced this renderer, can still
+    // be drawing when Dispose runs; freeing the fonts under it is an access violation that
+    // takes the app down. The lock makes the two take turns, and a disposed renderer draws
+    // nothing.
+    readonly Lock frameLock = new();
+    bool disposed;
+
     public float cellWidth { get; }
     public float cellHeight { get; }
 
@@ -94,6 +102,11 @@ public class TerminalRenderer : IDisposable
         bool bellFlash = false
     )
     {
+        using var frame = frameLock.EnterScope();
+        if (disposed)
+        {
+            return;
+        }
         var clock = FrameClock.Start(profiler?.Enabled == true);
 
         canvas.Clear(clearColor);
@@ -257,6 +270,15 @@ public class TerminalRenderer : IDisposable
     public void Dispose()
     {
         GC.SuppressFinalize(this);
+        lock (frameLock)
+        {
+            if (disposed)
+            {
+                return;
+            }
+            disposed = true;
+        }
+
         glyphs.Dispose();
         decorations.Dispose();
         backgroundPaint.Dispose();
