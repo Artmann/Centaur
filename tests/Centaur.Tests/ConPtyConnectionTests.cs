@@ -92,6 +92,41 @@ public class ConPtyConnectionTests
         Assert.Contains("centaur-marker", output.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// conhost keeps the output pipe open after the shell exits, so the pipe alone never says the
+    /// shell is gone. Without completing the output the pane outlives its shell forever. Whatever
+    /// the shell printed last must still arrive before the output completes.
+    /// </summary>
+    [Fact]
+    public async Task Output_CompletesAfterTheShellExits_WithItsLastOutputDelivered()
+    {
+        var options = new PtyOptions(
+            executable: "cmd.exe",
+            arguments: ["/c", "echo", "centaur-last-words"],
+            columns: 80,
+            rows: 24
+        );
+        await using var pty = await ConPtyConnection.CreateAsync(options);
+
+        var output = new StringBuilder();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var completed = false;
+        try
+        {
+            while (!completed)
+            {
+                var result = await pty.Output.ReadAsync(cts.Token);
+                output.Append(Encoding.UTF8.GetString(result.Buffer));
+                pty.Output.AdvanceTo(result.Buffer.End);
+                completed = result.IsCompleted;
+            }
+        }
+        catch (OperationCanceledException) { }
+
+        Assert.True(completed, "output never completed after the shell exited");
+        Assert.Contains("centaur-last-words", output.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Input_CanWriteData()
     {

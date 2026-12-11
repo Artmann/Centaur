@@ -45,6 +45,7 @@ public class ConPtyConnection : IPtyConnection
         }
 
         var buffer = new byte[4096];
+        var quietPollsSinceExit = 0;
 
         try
         {
@@ -57,10 +58,15 @@ public class ConPtyConnection : IPtyConnection
                 }
                 if (read == 0)
                 {
+                    if (IsDrainedAfterExit(ref quietPollsSinceExit))
+                    {
+                        break;
+                    }
                     await Task.Delay(10, ct);
                     continue;
                 }
 
+                quietPollsSinceExit = 0;
                 await outputPipe.Writer.WriteAsync(new ReadOnlyMemory<byte>(buffer, 0, read), ct);
             }
         }
@@ -71,6 +77,22 @@ public class ConPtyConnection : IPtyConnection
             await outputPipe.Writer.CompleteAsync();
         }
     }
+
+    /// <summary>How many consecutive empty 10ms polls after the shell exits before the output is
+    /// considered drained.</summary>
+    const int ExitDrainPolls = 20;
+
+    /// <summary>
+    /// conhost holds the output pipe open after the shell exits, so the pipe never reports the
+    /// end. Once the shell is gone, conhost gets a moment to flush what it last rendered; after
+    /// that many quiet polls the output is finished.
+    /// </summary>
+    bool IsDrainedAfterExit(ref int quietPolls) =>
+        ShellHasExited() && ++quietPolls >= ExitDrainPolls;
+
+    bool ShellHasExited() =>
+        console != null
+        && NativeMethods.WaitForSingleObject(console.ProcessHandle.DangerousGetHandle(), 0) == 0; // WAIT_OBJECT_0
 
     async Task InputPumpAsync(CancellationToken ct)
     {
