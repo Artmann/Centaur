@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Centaur.App.Splits;
 using Centaur.Core.Hosting;
 
 namespace Centaur.App;
@@ -8,8 +9,8 @@ namespace Centaur.App;
 /// terminal needs back from it: whether it is showing, because while it is, key presses
 /// belong to the overlay and not to the shell.
 ///
-/// The overlay is built on first use and then reused, and is parented to the panel holding
-/// the terminal rather than to the terminal itself, so it can cover the whole pane. Settings
+/// The overlay is built on first use and then reused, and is parented to the pane's own
+/// <see cref="PaneHost"/> rather than to the terminal itself, so it covers exactly that pane. Settings
 /// used to live here too; it is a window-level page now, because a pane-level settings
 /// surface meant one overlay per split, each covering half the screen.
 /// </summary>
@@ -32,9 +33,13 @@ public sealed class TerminalOverlays
     )
     {
         this.owner = owner;
+        PaneHost = new PaneHost(owner);
         this.services = services;
         this.commandSelected = commandSelected;
     }
+
+    /// <summary>What the split grid holds for this pane: the terminal with its overlays on top.</summary>
+    public PaneHost PaneHost { get; }
 
     /// <summary>True while an overlay is up and owns the keyboard.</summary>
     public bool AnyOpen { get; private set; }
@@ -57,7 +62,7 @@ public sealed class TerminalOverlays
                 commandSelected(command);
             };
             reverseSearchOverlay.CloseRequested += CloseReverseSearch;
-            Attach(reverseSearchOverlay);
+            PaneHost.AddOverlay(reverseSearchOverlay);
         }
 
         // Read now rather than captured at construction, so the overlay follows a theme change.
@@ -69,14 +74,6 @@ public sealed class TerminalOverlays
     {
         reverseSearchOverlay?.Hide();
         Closed();
-    }
-
-    void Attach(Control overlay)
-    {
-        if (owner.Parent is Panel panel)
-        {
-            panel.Children.Add(overlay);
-        }
     }
 
     // Focus goes back to the terminal, otherwise the shell stops receiving keys entirely.

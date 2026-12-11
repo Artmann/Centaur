@@ -16,7 +16,8 @@ namespace Centaur.App;
 
 public class TerminalControl : Control, IPaneTerminal
 {
-    Control IPaneTerminal.View => this;
+    // The grid holds the pane's host rather than the terminal, so overlays cover this pane.
+    Control IPaneTerminal.View => overlays.PaneHost;
 
     bool IPaneTerminal.Focus() => Focus();
 

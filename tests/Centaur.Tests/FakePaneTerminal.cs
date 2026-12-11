@@ -10,7 +10,7 @@ namespace Centaur.Tests;
 /// </summary>
 public sealed class FakePaneTerminal : IPaneTerminal
 {
-    public Control View { get; } = new Panel();
+    public Control View { get; }
     public int FocusCalls { get; private set; }
     public bool Closed { get; private set; }
     public string? WorkingDirectory { get; private set; }
@@ -20,7 +20,13 @@ public sealed class FakePaneTerminal : IPaneTerminal
 
     public FakePaneTerminal(string? workingDirectory = null)
     {
+        View = new Panel();
         WorkingDirectory = workingDirectory;
+    }
+
+    public FakePaneTerminal(Control view)
+    {
+        View = view;
     }
 
     public bool Focus()

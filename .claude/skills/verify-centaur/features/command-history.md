@@ -130,6 +130,9 @@ Preconditions:
   be in the JSON yet. Re-read `& $c state` after `& $c stop` for the complete file.
 - The overlay takes the keystrokes while it is open. `type` goes into the search box, not the
   shell, and `Up`/`Down` move the selection rather than recalling shell history.
+- In a split tab the overlay covers only the pane that pressed `Ctrl+R`. To check it, split
+  right, `& $c focus -X 900 -Y 400`, press `ctrl+r`: the search box sits under the right pane
+  (client x > 600), and the left pane stays visible. Before the fix it opened over the left pane.
 - Enter in the overlay executes immediately. Never leave a destructive command in this run's
   history and then drive reverse search over it.
 - `Tab` accepts the ghost suggestion before the shell ever sees it, so `Tab` does not do the
