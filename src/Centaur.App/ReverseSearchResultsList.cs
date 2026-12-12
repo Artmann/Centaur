@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
-using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Centaur.Core.Terminal;
@@ -13,14 +13,27 @@ namespace Centaur.App;
 ///
 /// Owns the rows and their selected/unselected look; the overlay above it owns the
 /// search bar and the key handling, and drives this through Rebuild and UpdateSelection.
+///
+/// Only the rows that fit are ever built. History runs to thousands of commands, and a
+/// control per command made opening the overlay, and every keystroke in it, wait on
+/// thousands of controls being created and laid out. Rows are a fixed height so the number
+/// that fit is known without measuring any of them.
 /// </summary>
 sealed class ReverseSearchResultsList
 {
+    const double rowHeight = 32;
+    const double topPadding = 8;
+    const double bottomPadding = 6;
+    const int wheelRows = 3;
+
     readonly ReverseSearchState state;
     readonly StackPanel panel;
-    readonly ScrollViewer scroller;
+    readonly Panel viewport;
 
     OverlayTheme? colors;
+
+    // Index into the filtered results of the row at the top of the viewport.
+    int first;
 
     public ReverseSearchResultsList(ReverseSearchState state)
     {
@@ -30,27 +43,86 @@ sealed class ReverseSearchResultsList
         panel = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 6),
+            Margin = new Thickness(0, topPadding, 0, bottomPadding),
         };
 
-        scroller = new ScrollViewer
-        {
-            Content = panel,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Padding = new Thickness(0, 8, 0, 0),
-        };
+        // Transparent rather than null, so the wheel is hit-tested over the gaps between rows.
+        viewport = new Panel { Background = Brushes.Transparent, ClipToBounds = true };
+        viewport.Children.Add(panel);
+        viewport.SizeChanged += (_, _) => OnViewportResized();
+        viewport.PointerWheelChanged += OnWheel;
     }
 
-    public Control View => scroller;
+    public Control View => viewport;
+
+    // How many rows fit. Zero until the first layout pass, which is followed by a resize.
+    int Capacity =>
+        (int)Math.Floor((viewport.Bounds.Height - topPadding - bottomPadding) / rowHeight);
 
     public void ApplyTheme(OverlayTheme theme)
     {
         colors = theme;
     }
 
-    /// <summary>Rebuilds every row from the current filter results.</summary>
+    /// <summary>Rebuilds the rows from the current filter results, showing the selection.</summary>
     public void Rebuild()
+    {
+        // From the end, so a short step back to the selection lands on the newest matches.
+        first = int.MaxValue;
+        RevealSelected();
+        Render();
+    }
+
+    /// <summary>Repaints the rows after the selection moved, scrolling to it if needed.</summary>
+    public void UpdateSelection()
+    {
+        var before = first;
+        RevealSelected();
+        if (first != before)
+        {
+            Render();
+            return;
+        }
+
+        for (int i = 0; i < panel.Children.Count; i++)
+        {
+            if (panel.Children[i] is Border row)
+            {
+                PaintRow(row, first + i == state.SelectedIndex);
+            }
+        }
+    }
+
+    void RevealSelected()
+    {
+        first = ListWindow.Reveal(
+            first,
+            state.SelectedIndex,
+            state.FilteredResults.Count,
+            Capacity
+        );
+    }
+
+    void OnViewportResized()
+    {
+        RevealSelected();
+        Render();
+    }
+
+    void OnWheel(object? sender, PointerWheelEventArgs e)
+    {
+        // Wheel up shows older commands, which are the earlier rows.
+        var delta = -Math.Sign(e.Delta.Y) * wheelRows;
+        var scrolled = ListWindow.Scroll(first, delta, state.FilteredResults.Count, Capacity);
+        e.Handled = true;
+        if (scrolled != first)
+        {
+            first = scrolled;
+            Render();
+        }
+    }
+
+    void Render()
     {
         panel.Children.Clear();
 
@@ -66,26 +138,11 @@ sealed class ReverseSearchResultsList
             return;
         }
 
-        for (int i = 0; i < state.FilteredResults.Count; i++)
+        var end = Math.Min(state.FilteredResults.Count, first + Capacity);
+        for (int i = first; i < end; i++)
         {
             panel.Children.Add(CreateRow(state.FilteredResults[i], i == state.SelectedIndex));
         }
-
-        ScrollToSelected();
-    }
-
-    /// <summary>Repaints the existing rows after the selection moved.</summary>
-    public void UpdateSelection()
-    {
-        for (int i = 0; i < panel.Children.Count; i++)
-        {
-            if (panel.Children[i] is Border row)
-            {
-                PaintRow(row, i == state.SelectedIndex);
-            }
-        }
-
-        ScrollToSelected();
     }
 
     Border CreateRow(FilteredCommand item, bool isSelected)
@@ -95,6 +152,7 @@ sealed class ReverseSearchResultsList
             FontSize = 14,
             FontFamily = OverlayControls.MonoFont,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
         };
 
         if (item.MatchResult == null)
@@ -103,30 +161,45 @@ sealed class ReverseSearchResultsList
         }
         else
         {
-            // One Run per character so the fuzzy-matched ones can be picked out; their
-            // bold weight is also how PaintRow knows to leave their colour alone.
-            var matched = new HashSet<int>(item.MatchResult.MatchedIndices);
-            for (int i = 0; i < item.Command.Length; i++)
-            {
-                var run = new Run(item.Command[i].ToString());
-                if (matched.Contains(i))
-                {
-                    run.Foreground = colors?.Accent;
-                    run.FontWeight = FontWeight.Bold;
-                }
-                text.Inlines!.Add(run);
-            }
+            AddHighlightedRuns(text, item.Command, item.MatchResult.MatchedIndices);
         }
 
         var row = new Border
         {
-            Padding = new Thickness(16, 6),
+            Height = rowHeight,
+            Padding = new Thickness(16, 0),
             BorderThickness = new Thickness(3, 0, 0, 0),
             Child = text,
         };
 
         PaintRow(row, isSelected);
         return row;
+    }
+
+    // One Run per stretch of matched or unmatched characters; a matched stretch's bold weight
+    // is also how PaintRow knows to leave its colour alone.
+    void AddHighlightedRuns(TextBlock text, string command, IEnumerable<int> matchedIndices)
+    {
+        var matched = new HashSet<int>(matchedIndices);
+        var start = 0;
+        while (start < command.Length)
+        {
+            var isMatch = matched.Contains(start);
+            var stop = start + 1;
+            while (stop < command.Length && matched.Contains(stop) == isMatch)
+            {
+                stop++;
+            }
+
+            var run = new Run(command[start..stop]);
+            if (isMatch)
+            {
+                run.Foreground = colors?.Accent;
+                run.FontWeight = FontWeight.Bold;
+            }
+            text.Inlines!.Add(run);
+            start = stop;
+        }
     }
 
     /// <summary>Applies the selected or unselected look to one row in place.</summary>
@@ -167,17 +240,4 @@ sealed class ReverseSearchResultsList
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 40),
         };
-
-    void ScrollToSelected()
-    {
-        if (state.SelectedIndex < 0 || state.SelectedIndex >= panel.Children.Count)
-        {
-            return;
-        }
-
-        if (panel.Children[state.SelectedIndex] is Control control)
-        {
-            control.BringIntoView();
-        }
-    }
 }

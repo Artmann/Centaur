@@ -130,6 +130,9 @@ Preconditions:
   be in the JSON yet. Re-read `& $c state` after `& $c stop` for the complete file.
 - The overlay takes the keystrokes while it is open. `type` goes into the search box, not the
   shell, and `Up`/`Down` move the selection rather than recalling shell history.
+- The overlay builds only the rows that fit the pane, each 32px tall, however long the history
+  is. `Up` past the top row, or the mouse wheel, brings older commands in; the counter at the
+  right is the place to read the total, not the number of rows on screen.
 - In a split tab the overlay covers only the pane that pressed `Ctrl+R`. To check it, split
   right, `& $c focus -X 900 -Y 400`, press `ctrl+r`: the search box sits under the right pane
   (client x > 600), and the left pane stays visible. Before the fix it opened over the left pane.
