@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.1](https://github.com/Artmann/Centaur/compare/Centaur-v1.3.0...Centaur-v1.3.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **splits:** open reverse search in the pane that asked for it ([34354ba](https://github.com/Artmann/Centaur/commit/34354ba59c9746ca59d515a0526645a6f75daae3))
+
+
+### Performance
+
+* **history:** build only the reverse-search rows that fit the pane ([b5797a4](https://github.com/Artmann/Centaur/commit/b5797a4ecf3d3600359bd771b7662f24ee735a85))
+
 ## [1.3.0](https://github.com/Artmann/Centaur/compare/Centaur-v1.2.0...Centaur-v1.3.0) (2026-12-11)
 
 
