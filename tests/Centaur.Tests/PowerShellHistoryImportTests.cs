@@ -134,10 +134,12 @@ public class PowerShellHistoryImportTests : TempDirectory
         Assert.Equal(2, history.Entries.Count);
         Assert.Empty(notifications.Shown);
 
+        // Saving runs in the background; disposing is what guarantees it reached the disk.
+        await extension.DisposeAsync();
         var reloaded = new CommandHistory(historyPath);
         reloaded.Load();
         Assert.True(reloaded.ImportedPowerShellHistory);
-        var second = new SuggestionExtension(reloaded, notifications, psPath);
+        await using var second = new SuggestionExtension(reloaded, notifications, psPath);
         await second.ActivateAsync(new ExtensionHost());
         Assert.Equal(2, reloaded.Entries.Single(e => e.Command == "ls").Count);
     }
@@ -147,7 +149,11 @@ public class PowerShellHistoryImportTests : TempDirectory
     {
         var notifications = new RecordingNotifications();
         var history = new CommandHistory(TempFile("history.json"));
-        var extension = new SuggestionExtension(history, notifications, TempFile("nope.txt"));
+        await using var extension = new SuggestionExtension(
+            history,
+            notifications,
+            TempFile("nope.txt")
+        );
 
         await extension.ActivateAsync(new ExtensionHost());
 
@@ -163,7 +169,7 @@ public class PowerShellHistoryImportTests : TempDirectory
         Directory.CreateDirectory(psPath);
         var notifications = new RecordingNotifications();
         var history = new CommandHistory(TempFile("history.json"));
-        var extension = new SuggestionExtension(history, notifications, psPath);
+        await using var extension = new SuggestionExtension(history, notifications, psPath);
 
         await extension.ActivateAsync(new ExtensionHost());
 
@@ -193,7 +199,7 @@ public class PowerShellHistoryImportTests : TempDirectory
         File.WriteAllText(historyPath, "not valid json {{{");
         var notifications = new RecordingNotifications();
         var history = new CommandHistory(historyPath);
-        var extension = new SuggestionExtension(history, notifications, psPath);
+        await using var extension = new SuggestionExtension(history, notifications, psPath);
 
         await extension.ActivateAsync(new ExtensionHost());
 
