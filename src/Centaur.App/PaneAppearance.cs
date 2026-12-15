@@ -26,11 +26,12 @@ sealed class PaneAppearance : IDisposable
     readonly Action<string> settingsChanged;
     readonly Action bellRang;
 
-    // Renderers a settings change retired. Disposing one immediately would free its Skia
-    // paints and typeface while a frame already handed to the compositor might still be
-    // drawing with them, so they are kept until the pane closes - a session produces a
-    // handful of them at most, and only when the user is actually changing settings.
-    readonly List<TerminalRenderer> retired = [];
+    // The renderer the last settings change replaced. A frame already handed to the
+    // compositor may still draw with it; its lock makes that safe, but a disposed renderer
+    // draws nothing, so it is kept for one more change rather than blanking that frame.
+    // Older ones are disposed: each holds Skia resources and a font-fallback thread, and
+    // stepping the font size retires one per click.
+    TerminalRenderer? retired;
 
     public PaneAppearance(
         TerminalServices services,
@@ -86,7 +87,8 @@ sealed class PaneAppearance : IDisposable
     {
         var theme = services.Theme;
 
-        retired.Add(Renderer);
+        retired?.Dispose();
+        retired = Renderer;
         Renderer = new TerminalRenderer(
             theme,
             TerminalAppearance.From(services.Settings),
@@ -136,12 +138,8 @@ sealed class PaneAppearance : IDisposable
         surface.Parser.Bell -= bellRang;
         flashTimer.Stop();
 
-        foreach (var renderer in retired)
-        {
-            renderer.Dispose();
-        }
-
-        retired.Clear();
+        retired?.Dispose();
+        retired = null;
         Renderer.Dispose();
     }
 
