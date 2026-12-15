@@ -157,12 +157,13 @@ public class TerminalControl : Control, IPaneTerminal
             .Add(Key.PageDown, KeyModifiers.Shift, () => surface.ScrollByPage(up: false))
             .Add(Key.Insert, KeyModifiers.Shift, clipboard.Paste);
 
-        return input
+        input
             .AddSuggestionKeys(table)
             .Add(Key.P, KeyModifiers.Control | KeyModifiers.Shift, ToggleProfiler)
             .Add(Key.C, KeyModifiers.Control, clipboard.CopyIfSelected)
-            .Add(Key.V, KeyModifiers.Control, clipboard.Paste)
-            .Add(Key.R, KeyModifiers.Control, overlays.OpenReverseSearch);
+            .Add(Key.V, KeyModifiers.Control, clipboard.Paste);
+
+        return input.AddHistorySearchKeys(table, overlays.OpenReverseSearch);
     }
 
     ContextMenu BuildContextMenu()
