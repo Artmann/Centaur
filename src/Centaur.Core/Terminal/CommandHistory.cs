@@ -198,8 +198,16 @@ public class CommandHistory
         entries.AddRange(survivors);
     }
 
-    public IReadOnlyList<string> Suggest(string input, string? directory, int limit) =>
-        HistoryRanking.Rank(Entries, input, NormalizeDirectory(directory), clock(), limit);
+    public IReadOnlyList<string> Suggest(string input, string? directory, int limit)
+    {
+        var folder = NormalizeDirectory(directory);
+        var now = clock();
+        // Ranked under the lock rather than over a copy: this runs on every keystroke.
+        lock (gate)
+        {
+            return HistoryRanking.Rank(entries, input, folder, now, limit);
+        }
+    }
 
     public IReadOnlyList<string> GetAll()
     {

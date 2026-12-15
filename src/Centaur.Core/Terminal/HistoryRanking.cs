@@ -42,13 +42,55 @@ public static class HistoryRanking
             }
         }
 
-        return best
-            .Values.OrderBy(v => v.Group)
-            .ThenByDescending(v => v.Score)
-            .Take(limit)
-            .Select(v => v.Command)
-            .ToList();
+        return top(best.Values, limit);
     }
+
+    // Suggestions show one or a handful of rows, so keep only the best `limit` in order
+    // rather than sorting every match.
+    static List<string> top(
+        IEnumerable<(int Group, double Score, string Command)> candidates,
+        int limit
+    )
+    {
+        var kept = new List<(int Group, double Score, string Command)>(Math.Min(limit, 64));
+        if (limit <= 0)
+        {
+            return [];
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (kept.Count == limit && !ranksAbove(candidate, kept[^1]))
+            {
+                continue;
+            }
+
+            var at = kept.Count;
+            while (at > 0 && ranksAbove(candidate, kept[at - 1]))
+            {
+                at--;
+            }
+
+            kept.Insert(at, candidate);
+            if (kept.Count > limit)
+            {
+                kept.RemoveAt(kept.Count - 1);
+            }
+        }
+
+        var commands = new List<string>(kept.Count);
+        foreach (var candidate in kept)
+        {
+            commands.Add(candidate.Command);
+        }
+
+        return commands;
+    }
+
+    static bool ranksAbove(
+        (int Group, double Score, string Command) a,
+        (int Group, double Score, string Command) b
+    ) => a.Group < b.Group || (a.Group == b.Group && a.Score > b.Score);
 
     /// <summary>Frequency halved every 14 days of disuse; shared by eviction and ranking.</summary>
     public static double Score(HistoryEntry entry, DateTime now)
@@ -77,12 +119,33 @@ public static class HistoryRanking
             return 0;
         }
 
-        var prefix = entryFolder.EndsWith('\\') ? entryFolder : entryFolder + "\\";
-        if (!folder.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        var parent = entryFolder.AsSpan().TrimEnd('\\');
+        var rest = folder.AsSpan();
+        if (
+            rest.Length <= parent.Length
+            || rest[parent.Length] != '\\'
+            || !rest.StartsWith(parent, StringComparison.OrdinalIgnoreCase)
+        )
         {
             return everywhere;
         }
 
-        return folder[prefix.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries).Length;
+        // Count the non-empty segments below the ancestor without allocating them.
+        var depth = 0;
+        var inSegment = false;
+        foreach (var c in rest[parent.Length..])
+        {
+            if (c == '\\')
+            {
+                inSegment = false;
+            }
+            else if (!inSegment)
+            {
+                inSegment = true;
+                depth++;
+            }
+        }
+
+        return depth;
     }
 }
