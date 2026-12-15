@@ -45,8 +45,13 @@ sealed class VtTokenizer
     State state = State.Ground;
     readonly Utf8Decoder utf8 = new();
 
-    // OSC payload accumulator (bytes between ESC] and the terminator).
+    // OSC payload accumulator (bytes between ESC] and the terminator). A clipboard write
+    // (OSC 52) is the largest real payload; past the cap the sequence is dropped rather than
+    // held, and a buffer grown by a large one is let go so the pane does not keep it.
+    const int maxOscLength = 8 * 1024 * 1024;
+    const int keptOscCapacity = 64 * 1024;
     readonly List<byte> oscBuffer = new();
+    bool oscOverflowed;
 
     // A surrogate pair is the widest a single codepoint decodes to.
     readonly char[] printed = new char[2];
@@ -112,7 +117,7 @@ sealed class VtTokenizer
                 return VtToken.None;
             case (byte)']': // OSC - Operating System Command
                 state = State.Osc;
-                oscBuffer.Clear();
+                startOsc();
                 return VtToken.None;
             default:
                 Code = b;
@@ -144,7 +149,7 @@ sealed class VtTokenizer
         if (b == 0x07) // BEL terminates OSC
         {
             state = State.Ground;
-            return VtToken.Osc;
+            return endOsc();
         }
         if (b == 0x1B) // Could be the start of ST (ESC backslash)
         {
@@ -152,15 +157,35 @@ sealed class VtTokenizer
             return VtToken.None;
         }
 
-        oscBuffer.Add(b);
+        if (oscBuffer.Count == maxOscLength)
+        {
+            oscOverflowed = true;
+            oscBuffer.Clear();
+        }
+        if (!oscOverflowed)
+        {
+            oscBuffer.Add(b);
+        }
         return VtToken.None;
     }
+
+    void startOsc()
+    {
+        oscBuffer.Clear();
+        if (oscBuffer.Capacity > keptOscCapacity)
+        {
+            oscBuffer.Capacity = keptOscCapacity;
+        }
+        oscOverflowed = false;
+    }
+
+    VtToken endOsc() => oscOverflowed ? VtToken.None : VtToken.Osc;
 
     VtToken AfterOscEscape(byte b)
     {
         // ST terminates the OSC; any other byte just ends it.
         state = State.Ground;
-        return b == (byte)'\\' ? VtToken.Osc : VtToken.None;
+        return b == (byte)'\\' ? endOsc() : VtToken.None;
     }
 
     VtToken Print(ReadOnlySpan<char> text)
