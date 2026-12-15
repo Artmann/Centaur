@@ -10,6 +10,7 @@ src/
   Centaur.App/           Avalonia application entry point and terminal control
 tests/
   Centaur.Tests/         Unit tests (xUnit)
+  Centaur.Benchmarks/    Performance readings (BenchmarkDotNet)
 ```
 
 ## Building and Testing
@@ -19,6 +20,23 @@ dotnet build
 dotnet test
 dotnet run --project src/Centaur.App
 ```
+
+## Measuring Performance
+
+`tests/Centaur.Benchmarks` holds the performance readings: what a keystroke at the prompt costs
+in history suggestions, what Ctrl+R costs to open and filter, recording and saving history,
+parser throughput on four kinds of output, and keystroke-to-echo latency through a real ConPTY
+running `cmd.exe`. Run them in Release, filtered to what you changed:
+
+```bash
+dotnet run -c Release --project tests/Centaur.Benchmarks -- --filter "*History*"
+dotnet run -c Release --project tests/Centaur.Benchmarks -- --filter "*EchoLatency*"
+dotnet run -c Release --project tests/Centaur.Benchmarks -- --list flat
+```
+
+Add `--job short` for a quick reading while iterating. Take a reading before a performance change
+and after it, and put both numbers in the commit message. Inside the running app, Ctrl+Shift+P
+toggles the render profiler overlay, which breaks each frame down by stage.
 
 ## Formatting and Linting
 

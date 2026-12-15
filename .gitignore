@@ -24,3 +24,6 @@ publish/
 
 # Verification runs (verify-centaur skill): screenshots, per-run config, scratch workdir
 .verify/
+
+# BenchmarkDotNet reports
+BenchmarkDotNet.Artifacts/
