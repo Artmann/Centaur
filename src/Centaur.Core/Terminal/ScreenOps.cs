@@ -95,28 +95,24 @@ static class ScreenOps
     /// below it down and off the bottom of the screen.</summary>
     public static void InsertLines(ScreenBuffer buffer, int count, Cell blank)
     {
-        for (int i = 0; i < count && buffer.cursorY + i < buffer.rows; i++)
+        var n = Math.Min(count, buffer.rows - buffer.cursorY);
+        for (int y = buffer.rows - 1; y >= buffer.cursorY + n; y--)
         {
-            for (int y = buffer.rows - 1; y > buffer.cursorY; y--)
-            {
-                CopyRow(buffer, from: y - 1, to: y);
-            }
-            FillRow(buffer, buffer.cursorY, 0, buffer.columns - 1, blank);
+            CopyRow(buffer, from: y - n, to: y);
         }
+        FillRows(buffer, buffer.cursorY, buffer.cursorY + n - 1, blank);
     }
 
     /// <summary>Removes <paramref name="count"/> lines at the cursor row, pulling the rows below
     /// it up and blanking the bottom row for each one removed.</summary>
     public static void DeleteLines(ScreenBuffer buffer, int count, Cell blank)
     {
-        for (int i = 0; i < count && buffer.cursorY + i < buffer.rows; i++)
+        var n = Math.Min(count, buffer.rows - buffer.cursorY);
+        for (int y = buffer.cursorY; y < buffer.rows - n; y++)
         {
-            for (int y = buffer.cursorY; y < buffer.rows - 1; y++)
-            {
-                CopyRow(buffer, from: y + 1, to: y);
-            }
-            FillRow(buffer, buffer.rows - 1, 0, buffer.columns - 1, blank);
+            CopyRow(buffer, from: y + n, to: y);
         }
+        FillRows(buffer, buffer.rows - n, buffer.rows - 1, blank);
     }
 
     /// <summary>Deletes <paramref name="count"/> characters at the cursor, shifting the rest of
@@ -124,14 +120,17 @@ static class ScreenOps
     public static void DeleteCharacters(ScreenBuffer buffer, int count, Cell blank)
     {
         var y = buffer.cursorY;
-        for (int i = 0; i < count; i++)
+        var shift = Math.Min(count, buffer.columns - buffer.cursorX);
+        if (shift <= 0)
         {
-            for (int x = buffer.cursorX; x < buffer.columns - 1; x++)
-            {
-                buffer[x, y] = buffer[x + 1, y];
-            }
-            buffer[buffer.columns - 1, y] = blank;
+            return;
         }
+
+        for (int x = buffer.cursorX; x < buffer.columns - shift; x++)
+        {
+            buffer[x, y] = buffer[x + shift, y];
+        }
+        FillRow(buffer, y, buffer.columns - shift, buffer.columns - 1, blank);
     }
 
     /// <summary>Opens <paramref name="count"/> blank cells at the cursor, shifting the rest of
@@ -139,6 +138,7 @@ static class ScreenOps
     public static void InsertCharacters(ScreenBuffer buffer, int count, Cell blank)
     {
         var y = buffer.cursorY;
+        count = Math.Min(count, buffer.columns - buffer.cursorX);
         for (int x = buffer.columns - 1; x >= buffer.cursorX + count; x--)
         {
             buffer[x, y] = buffer[x - count, y];
@@ -149,7 +149,7 @@ static class ScreenOps
     /// <summary>Blanks <paramref name="count"/> cells at the cursor without shifting the line.</summary>
     public static void EraseCharacters(ScreenBuffer buffer, int count, Cell blank)
     {
-        var last = Math.Min(buffer.cursorX + count, buffer.columns) - 1;
+        var last = (int)Math.Min((long)buffer.cursorX + count, buffer.columns) - 1;
         FillRow(buffer, buffer.cursorY, buffer.cursorX, last, blank);
     }
 

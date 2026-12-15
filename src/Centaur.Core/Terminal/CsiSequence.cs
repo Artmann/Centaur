@@ -10,6 +10,12 @@ sealed class CsiSequence
     // Parallel lists: IsColon[i] is true when the separator before Values[i] was a colon
     // (':'), marking it as a sub-parameter of the preceding param. SGR needs the difference
     // to tell ESC[4:3m (curly underline) from ESC[4;3m (underline + italic).
+    // Caps on what one sequence can carry. Nothing real comes close: a count beyond any screen
+    // only makes the commands that loop on it slow, and the parameter list is reused for every
+    // sequence, so an endless run of separators would otherwise grow it for good.
+    const int maxParamValue = 65535;
+    const int maxParams = 256;
+
     readonly List<int> values = new();
     readonly List<bool> colons = new();
 
@@ -49,7 +55,7 @@ sealed class CsiSequence
     {
         if (b >= '0' && b <= '9')
         {
-            currentParam = currentParam * 10 + (b - '0');
+            currentParam = Math.Min(currentParam * 10 + (b - '0'), maxParamValue);
             return true;
         }
         if (b == ';')
@@ -83,6 +89,12 @@ sealed class CsiSequence
     /// <summary>Closes the parameter being read. The final byte of a sequence implies one.</summary>
     public void Push()
     {
+        if (values.Count == maxParams)
+        {
+            currentParam = 0;
+            return;
+        }
+
         values.Add(currentParam);
         colons.Add(pendingColon);
         currentParam = 0;

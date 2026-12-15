@@ -69,4 +69,65 @@ public class VtParserRobustnessTests
         parser.Send("\x1b[58:4:mX");
         Assert.Equal('X', buffer[0, 0].character);
     }
+
+    /// <summary>A huge count used to loop that many times under the buffer lock: a stray
+    /// <c>CSI 99999999 P</c> froze the pane for seconds.</summary>
+    [Theory]
+    [InlineData('P')]
+    [InlineData('@')]
+    [InlineData('X')]
+    [InlineData('L')]
+    [InlineData('M')]
+    [InlineData('S')]
+    [InlineData('T')]
+    public void HugeCount_FinishesPromptly(char final)
+    {
+        parser.Send("abc\x1b[1;2H");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        for (int i = 0; i < 50; i++)
+        {
+            parser.Send($"\x1b[99999999{final}");
+        }
+
+        Assert.True(watch.ElapsedMilliseconds < 500, $"Took {watch.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void DeleteCharacters_MoreThanTheRestOfTheLine_BlanksTheTail()
+    {
+        parser.Send("abcdef\x1b[1;3H\x1b[99999999P");
+
+        Assert.Equal('a', buffer[0, 0].character);
+        Assert.Equal('b', buffer[1, 0].character);
+        Assert.Equal(' ', buffer[2, 0].character);
+        Assert.Equal(' ', buffer[5, 0].character);
+    }
+
+    [Fact]
+    public void InsertCharacters_PastTheEndOfTheLine_BlanksTheTail()
+    {
+        parser.Send("abcdef\x1b[1;3H\x1b[2147483647@");
+
+        Assert.Equal('b', buffer[1, 0].character);
+        Assert.Equal(' ', buffer[2, 0].character);
+        Assert.Equal(' ', buffer[79, 0].character);
+    }
+
+    /// <summary>The parameter list is reused for every sequence and keeps its capacity, so an
+    /// endless run of separators must not grow it without bound.</summary>
+    [Fact]
+    public void Csi_EndlessSeparators_DoNotGrowTheParameterList()
+    {
+        var bytes = System.Text.Encoding.ASCII.GetBytes("\x1b[" + new string(';', 1_000_000));
+        parser.Send("\x1b[1;2;3m");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        parser.Process(bytes);
+
+        var grew = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(grew < 64 * 1024, $"Allocated {grew} bytes");
+        parser.Send("mX");
+        Assert.Equal('X', buffer[0, 0].character);
+    }
 }
