@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Centaur.Core.Diagnostics;
 using Centaur.Core.Terminal;
 
 namespace Centaur.App;
@@ -102,7 +103,13 @@ public class SessionStore
         }
     }
 
-    public void Save() => store.Save(Data);
+    public void Save()
+    {
+        using (CentaurMetrics.SessionSave.Measure())
+        {
+            store.Save(Data);
+        }
+    }
 
     /// <summary>
     /// Copies the session file beside itself, as <c>session.json.{reason}-{time}</c>, before

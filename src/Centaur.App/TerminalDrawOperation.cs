@@ -3,6 +3,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using Centaur.Core.Diagnostics;
 using Centaur.Core.Terminal;
 using Centaur.Rendering;
 
@@ -64,6 +65,7 @@ sealed class TerminalDrawOperation : ICustomDrawOperation
         }
 
         using var lease = leaseFeature.Lease();
+        using var timing = CentaurMetrics.RenderFrame.Measure();
         var canvas = lease.SkCanvas;
 
         renderer.Render(

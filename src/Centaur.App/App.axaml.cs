@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Centaur.App.Menus;
 using Centaur.App.Menus.Providers;
+using Centaur.Core.Diagnostics;
 using Centaur.Core.Hosting;
 using Centaur.Core.Terminal;
 using Centaur.Rendering;
@@ -128,6 +129,13 @@ public partial class App : Application
         services.AddSingleton<INotificationService>(sp =>
             sp.GetRequiredService<NotificationServiceExtension>()
         );
+
+        // Registered right after notifications, ahead of the extensions it measures, so its
+        // recorder is listening before any of them activates.
+        services.AddSingleton<IExtension>(sp => new MetricsExtension(
+            sp.GetRequiredService<INotificationService>(),
+            new MetricsLog(AppDataPath("metrics"))
+        ));
     }
 
     static void AddOverlays(IServiceCollection services)

@@ -167,6 +167,26 @@ The codebase uses an **ExtensionHost** (`Centaur.Core.Hosting`) to manage compon
   Avalonia brushes are observable, so every control already holding one repaints without
   reloading a dictionary
 
+## Metrics
+
+- Every metric is an instrument on `CentaurMetrics.Meter` (`Centaur.Core.Diagnostics`). Adding
+  one is a field in `CentaurMetrics` and a `Record` where it happens; time a block with
+  `using (CentaurMetrics.X.Measure()) { ... }`. Nothing else needs wiring
+- Names are `centaur.<area>.<what>` and durations are milliseconds. Tags split a series, so keep
+  their values to a small fixed set - the key kind, never the text typed
+- `MetricsExtension` records the meter and appends a summary a minute to
+  `ConfigPaths.Root()/metrics/metrics-yyyyMMdd.jsonl`, keeping 14 days. Nothing leaves the
+  machine. Each line carries log-scale buckets so percentiles merge honestly across intervals
+- Read them with `tools/metrics-report.ps1 [-Hours 24] [-Name centaur.input]`, or watch live
+  with `dotnet-counters monitor -n Centaur --counters Centaur`
+- `centaur.input.echo` is key-to-first-output per pane, tagged by key kind (`InputLatency`).
+  A typed character sits at about one conhost frame, ~16 ms; that tick is conhost's renderer,
+  not our output pump - a blocking read in place of the 10 ms poll measured no faster
+- PSReadLine 2.0 (Windows PowerShell's) can keep the history file's mutex for good after
+  finding it abandoned, and every other shell then waits a second on each Up. The integration
+  prompt releases it (`__centaurFreeHistory`); `ShellIntegrationTests` cover both ways it gets
+  stuck
+
 ## Error Handling
 
 - **Never swallow exceptions silently** — always show a toast notification to the user
