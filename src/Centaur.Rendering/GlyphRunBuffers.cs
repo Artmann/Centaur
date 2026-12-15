@@ -16,10 +16,15 @@ internal sealed class GlyphRunBuffers
     public uint[] colors = [];
     public SKFont[] fonts = [];
 
-    // Marks the glyphs already emitted, so the colour-batching pass visits each once.
-    public bool[] drawn = [];
+    // The batching pass: which run each glyph belongs to, and each run's colour, font and
+    // start in the run arrays. A run is one DrawText call, so there are at most as many runs
+    // as glyphs.
+    public int[] runOf = [];
+    public int[] runStarts = [];
+    public uint[] runColors = [];
+    public SKFont[] runFonts = [];
 
-    // The run currently being assembled for a single DrawText call.
+    // Every glyph again, grouped so each run is one contiguous slice.
     public ushort[] runGlyphs = [];
     public SKPoint[] runPositions = [];
 
@@ -36,7 +41,10 @@ internal sealed class GlyphRunBuffers
         glyphs = new ushort[cellCount];
         positions = new SKPoint[cellCount];
         colors = new uint[cellCount];
-        drawn = new bool[cellCount];
+        runOf = new int[cellCount];
+        runStarts = new int[cellCount + 1];
+        runColors = new uint[cellCount];
+        runFonts = new SKFont[cellCount];
         fonts = new SKFont[cellCount];
         runGlyphs = new ushort[cellCount];
         runPositions = new SKPoint[cellCount];

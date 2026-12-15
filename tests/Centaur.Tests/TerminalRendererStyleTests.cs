@@ -348,4 +348,45 @@ public class TerminalRendererStyleTests
             $"plain text rendered {ink}, closer to the background than to {Foreground}"
         );
     }
+
+    /// <summary>Glyphs are drawn one batch per colour, so cells whose colours interleave must
+    /// each still come out in their own colour - and bold must not pull a cell into the regular
+    /// font's batch.</summary>
+    [Fact]
+    public void InterleavedColours_EachCellKeepsItsOwn()
+    {
+        var (buffer, parser) = NewTerminal();
+        parser.Send(
+            esc
+                + "[38;2;255;0;0mM"
+                + esc
+                + "[38;2;0;255;0mM"
+                + esc
+                + "[38;2;255;0;0mM"
+                + esc
+                + "[38;2;0;0;255;1mM"
+                + esc
+                + "[22;38;2;0;255;0mM"
+        );
+
+        using var renderer = new TerminalRenderer(theme);
+        using var bitmap = Render(buffer, renderer);
+
+        SKColor[] expected =
+        [
+            new(255, 0, 0),
+            new(0, 255, 0),
+            new(255, 0, 0),
+            new(0, 0, 255),
+            new(0, 255, 0),
+        ];
+        for (var col = 0; col < expected.Length; col++)
+        {
+            var ink = RenderProbe.DominantForegroundColor(bitmap, renderer, col, 0, Background);
+            Assert.True(
+                Distance(ink, expected[col]) < 160,
+                $"cell {col} drew {ink}, expected {expected[col]}"
+            );
+        }
+    }
 }
