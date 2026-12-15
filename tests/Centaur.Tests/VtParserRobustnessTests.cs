@@ -130,4 +130,24 @@ public class VtParserRobustnessTests
         parser.Send("mX");
         Assert.Equal('X', buffer[0, 0].character);
     }
+
+    /// <summary>An OSC with no terminator, such as from a program that crashed mid-title,
+    /// swallows everything after it. That is expected; holding all of it is not.</summary>
+    [Fact]
+    public void Osc_Oversized_IsDroppedAndTheNextOneStillWorks()
+    {
+        var huge = System.Text.Encoding.ASCII.GetBytes(
+            "\x1b]2;" + new string('a', 9 * 1024 * 1024) + "\a"
+        );
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        parser.Process(huge);
+
+        var grew = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(grew < 20 * 1024 * 1024, $"Allocated {grew} bytes");
+        Assert.NotEqual(9 * 1024 * 1024, parser.Osc.WindowTitle?.Length);
+
+        parser.Send("\x1b]2;ok\a");
+        Assert.Equal("ok", parser.Osc.WindowTitle);
+    }
 }
