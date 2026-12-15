@@ -25,12 +25,13 @@ dotnet run --project src/Centaur.App
 
 `tests/Centaur.Benchmarks` holds the performance readings: what a keystroke at the prompt costs
 in history suggestions, what Ctrl+R costs to open and filter, recording and saving history,
-parser throughput on four kinds of output, and keystroke-to-echo latency through a real ConPTY
-running `cmd.exe`. Run them in Release, filtered to what you changed:
+parser throughput on four kinds of output, one full frame of a large pane drawn off-screen, and
+keystroke-to-echo latency through a real ConPTY running `cmd.exe`. Run them in Release, filtered to what you changed:
 
 ```bash
 dotnet run -c Release --project tests/Centaur.Benchmarks -- --filter "*History*"
 dotnet run -c Release --project tests/Centaur.Benchmarks -- --filter "*EchoLatency*"
+dotnet run -c Release --project tests/Centaur.Benchmarks -- --filter "*RenderFrame*"
 dotnet run -c Release --project tests/Centaur.Benchmarks -- --list flat
 ```
 
