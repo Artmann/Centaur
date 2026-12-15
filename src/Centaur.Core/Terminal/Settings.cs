@@ -38,6 +38,8 @@ public class Settings
     public const string DefaultShellCommand = "powershell.exe";
 
     readonly JsonFileStore<SettingsData> store;
+    readonly object writeGate = new();
+    readonly BackgroundSaver lastFolderSaver;
 
     static readonly JsonSerializerOptions jsonOptions = new()
     {
@@ -69,6 +71,8 @@ public class Settings
     public Settings(string? filePath = null, Action<Exception>? onError = null)
     {
         store = new JsonFileStore<SettingsData>(filePath, jsonOptions, onError);
+        // The store reports its own I/O failures through onError; this catches anything else.
+        lastFolderSaver = new BackgroundSaver(write, onError ?? (_ => { }));
     }
 
     public void Load()
@@ -102,27 +106,40 @@ public class Settings
     /// </summary>
     public void Save(string changedId = "")
     {
-        store.Save(
-            new SettingsData
-            {
-                StartDirectory = StartDirectory,
-                SpecificFolder = SpecificFolder,
-                LastFolder = LastFolder,
-                ShellCommand = ShellCommand,
-                ScrollbackLines = ScrollbackLines,
-                Bell = Bell,
-                ThemeId = ThemeId,
-                FontSize = FontSize,
-                LineHeight = LineHeight,
-                CursorStyle = CursorStyle,
-                CursorBlink = CursorBlink,
-                WindowOpacity = WindowOpacity,
-                ContentPadding = ContentPadding,
-            }
-        );
-
+        write();
         Changed?.Invoke(changedId);
     }
+
+    /// <summary>Waits for a last-folder write still in flight. Call before the app exits.</summary>
+    public void Flush() => lastFolderSaver.Flush();
+
+    // Serialised because the last folder is written from the thread pool while the settings
+    // page may save on the UI thread; both go through the same temp file.
+    void write()
+    {
+        lock (writeGate)
+        {
+            store.Save(snapshot());
+        }
+    }
+
+    SettingsData snapshot() =>
+        new SettingsData
+        {
+            StartDirectory = StartDirectory,
+            SpecificFolder = SpecificFolder,
+            LastFolder = LastFolder,
+            ShellCommand = ShellCommand,
+            ScrollbackLines = ScrollbackLines,
+            Bell = Bell,
+            ThemeId = ThemeId,
+            FontSize = FontSize,
+            LineHeight = LineHeight,
+            CursorStyle = CursorStyle,
+            CursorBlink = CursorBlink,
+            WindowOpacity = WindowOpacity,
+            ContentPadding = ContentPadding,
+        };
 
     public string? GetStartingDirectory()
     {
@@ -139,10 +156,15 @@ public class Settings
         };
     }
 
+    /// <summary>
+    /// Runs on every <c>cd</c>. The write flushes to disk, which takes about 15 ms, so it goes
+    /// to the thread pool rather than stalling the keystroke that ran the command.
+    /// </summary>
     public void UpdateLastFolder(string path)
     {
         LastFolder = path;
-        Save(SettingIds.LastFolder);
+        lastFolderSaver.Request();
+        Changed?.Invoke(SettingIds.LastFolder);
     }
 
     static string Fallback(string? value, string defaultValue) =>

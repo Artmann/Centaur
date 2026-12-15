@@ -282,6 +282,7 @@ public class InlineSuggestionsTests : TempDirectory
         pane.Output($"\x1b]7;{uri}\a" + "PS> " + promptEnd);
         pane.DrainUiThread();
 
+        settings.Flush();
         Assert.Equal(rust, shell.WorkingDirectory);
         Assert.Equal(("cargo build", 4, 0), pane.State.Read());
     }

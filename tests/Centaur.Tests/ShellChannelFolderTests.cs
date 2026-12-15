@@ -20,6 +20,9 @@ public class ShellChannelFolderTests : TempDirectory
         events.Subscribe<CommandSubmittedEvent>(published.Add);
     }
 
+    // Changing folder writes settings.json in the background.
+    protected override void BeforeDelete() => settings.Flush();
+
     ShellChannel CreateShell(string? folder) =>
         new(notifications, settings, folder, _ => { }, () => { });
 

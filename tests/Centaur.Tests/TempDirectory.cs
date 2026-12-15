@@ -16,9 +16,13 @@ public abstract class TempDirectory : IDisposable
 
     protected string TempFile(string name) => Path.Combine(TempDir, name);
 
+    /// <summary>Finish anything still writing into the directory, such as a background save.</summary>
+    protected virtual void BeforeDelete() { }
+
     public void Dispose()
     {
         GC.SuppressFinalize(this);
+        BeforeDelete();
         if (Directory.Exists(TempDir))
         {
             Directory.Delete(TempDir, true);
