@@ -1,5 +1,6 @@
 using System.Buffers;
 using Avalonia.Threading;
+using Centaur.Core.Diagnostics;
 using Centaur.Core.Hosting;
 using Centaur.Core.Pty;
 using Centaur.Core.Terminal;
@@ -58,6 +59,11 @@ public sealed class ShellChannel
     /// pane can be parked next to a long-running command without being typed into.</summary>
     public bool IsReadOnly { get; set; }
 
+    /// <summary>How long this shell takes to answer a key and to have its answer drawn.
+    /// The pane reports the key, the output and the frame; it records into
+    /// <see cref="CentaurMetrics"/>.</summary>
+    public InputLatency Latency { get; } = CentaurMetrics.NewInputLatency();
+
     /// <summary>True when the shell was launched with the integration script, so it is expected
     /// to report its folder. Set when <see cref="Start"/> spawns the shell.</summary>
     public bool IsIntegrationRequested { get; internal set; }
@@ -98,11 +104,7 @@ public sealed class ShellChannel
                 workingDirectory: WorkingDirectory
             );
 
-            session = await PtySession.StartAsync(
-                options,
-                onOutput,
-                () => Dispatcher.UIThread.Post(() => Exited?.Invoke())
-            );
+            session = await SpawnAsync(options);
         }
         catch (Exception ex)
         {
@@ -111,6 +113,18 @@ public sealed class ShellChannel
                 $"Could not start '{command}': {ex.Message.TrimEnd('.', ' ')}. "
                     + "Change it in Settings → General → Shell.",
                 NotificationSeverity.Error
+            );
+        }
+    }
+
+    async Task<PtySession> SpawnAsync(PtyOptions options)
+    {
+        using (CentaurMetrics.PtySpawn.Measure())
+        {
+            return await PtySession.StartAsync(
+                options,
+                onOutput,
+                () => Dispatcher.UIThread.Post(() => Exited?.Invoke())
             );
         }
     }
@@ -179,7 +193,10 @@ public sealed class ShellChannel
 
         try
         {
-            await target.WriteAsync(data);
+            using (CentaurMetrics.PtyWrite.Measure())
+            {
+                await target.WriteAsync(data);
+            }
         }
         catch (Exception ex)
         {

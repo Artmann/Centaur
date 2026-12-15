@@ -1,3 +1,4 @@
+using Centaur.Core.Diagnostics;
 using Centaur.Core.Hosting;
 using Centaur.Core.Terminal;
 
@@ -27,7 +28,10 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
     {
         try
         {
-            history.Load();
+            using (CentaurMetrics.HistoryLoad.Measure())
+            {
+                history.Load();
+            }
         }
         catch (Exception ex)
         {
@@ -78,8 +82,13 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
         saveHistory();
     }
 
-    public IReadOnlyList<string> GetSuggestions(string input, string? directory, int limit) =>
-        history.Suggest(input, directory, limit);
+    public IReadOnlyList<string> GetSuggestions(string input, string? directory, int limit)
+    {
+        using (CentaurMetrics.SuggestionQuery.Measure())
+        {
+            return history.Suggest(input, directory, limit);
+        }
+    }
 
     public void RecordCommand(string command, string? directory)
     {
