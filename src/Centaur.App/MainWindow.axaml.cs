@@ -152,6 +152,7 @@ public partial class MainWindow : Window
         {
             sessionManager.WindowClosed();
             sessionEndWatcher?.Dispose();
+            services.Settings.Flush();
             await host.DisposeAsync();
         };
     }

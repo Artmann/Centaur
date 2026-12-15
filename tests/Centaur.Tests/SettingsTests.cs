@@ -84,12 +84,29 @@ public class SettingsTests : TempDirectory
         Assert.Null(settings.GetStartingDirectory());
     }
 
+    /// <summary>Every <c>cd</c> moves the last folder, so its write is flushed to disk off the
+    /// UI thread; the change itself is announced straight away.</summary>
+    [Fact]
+    public void UpdateLastFolder_AnnouncesTheChangeWithoutWaitingForTheWrite()
+    {
+        var settings = new Settings(TempFile("settings.json"));
+        string? announced = null;
+        settings.Changed += id => announced = id;
+
+        settings.UpdateLastFolder(TempDir);
+
+        Assert.Equal(SettingIds.LastFolder, announced);
+        Assert.Equal(TempDir, settings.LastFolder);
+        settings.Flush();
+    }
+
     [Fact]
     public void UpdateLastFolder_PersistsToDisk()
     {
         var path = TempFile("settings.json");
         var settings = new Settings(path);
         settings.UpdateLastFolder(TempDir);
+        settings.Flush();
 
         var loaded = new Settings(path);
         loaded.Load();
