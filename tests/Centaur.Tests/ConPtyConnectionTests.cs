@@ -139,9 +139,9 @@ public class ConPtyConnectionTests
         await Task.Delay(500);
 
         var dispose = pty.DisposeAsync().AsTask();
-        var finished = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(5)));
 
-        Assert.Same(dispose, finished);
+        // Throws TimeoutException, failing the test, if the close hangs.
+        await dispose.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     /// <summary>A typed character's echo is read as soon as the shell writes it, not on the
