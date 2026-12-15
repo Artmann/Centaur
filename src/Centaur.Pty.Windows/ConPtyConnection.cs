@@ -159,7 +159,14 @@ public class ConPtyConnection : IPtyConnection
         while (!readerDone.Task.IsCompleted)
         {
             NativeMethods.CancelSynchronousIo(readerThread);
-            await Task.WhenAny(readerDone.Task, Task.Delay(20));
+            try
+            {
+                await readerDone.Task.WaitAsync(TimeSpan.FromMilliseconds(20));
+            }
+            catch (TimeoutException)
+            {
+                // Still blocked: the cancel landed between reads, so send another.
+            }
         }
     }
 
