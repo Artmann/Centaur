@@ -127,6 +127,66 @@ public class ConPtyConnectionTests
         Assert.Contains("centaur-last-words", output.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The output is read with a blocking read that only returns when the shell prints. Closing
+    /// a pane whose shell sits silently at its prompt must still interrupt it, or the close hangs.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_WhileTheShellIsSilent_ReturnsPromptly()
+    {
+        var options = new PtyOptions(executable: "cmd.exe", columns: 80, rows: 24);
+        var pty = await ConPtyConnection.CreateAsync(options);
+        await Task.Delay(500);
+
+        var dispose = pty.DisposeAsync().AsTask();
+        var finished = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(5)));
+
+        Assert.Same(dispose, finished);
+    }
+
+    /// <summary>A typed character's echo is read as soon as the shell writes it, not on the
+    /// next tick of a polling loop. The timer tick alone is ~15.6ms, so a median well under it
+    /// means nothing is sleeping between the shell's write and our read.</summary>
+    [Fact]
+    public async Task Output_DeliversAnEchoWithoutWaitingForAPollTick()
+    {
+        var options = new PtyOptions(
+            executable: "cmd.exe",
+            arguments: ["/q", "/k", "prompt $G"],
+            columns: 80,
+            rows: 24
+        );
+        await using var pty = await ConPtyConnection.CreateAsync(options);
+        await ReadUntil(pty, ">", TimeSpan.FromSeconds(10));
+
+        var samples = new List<double>();
+        for (var i = 0; i < 15; i++)
+        {
+            await Task.Delay(60);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            await pty.Input.WriteAsync("x"u8.ToArray());
+            await pty.Input.FlushAsync();
+            await ReadUntil(pty, "x", TimeSpan.FromSeconds(5));
+            samples.Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
+
+        samples.Sort();
+        var median = samples[samples.Count / 2];
+        Assert.True(median < 8, $"median echo took {median:F1}ms");
+    }
+
+    static async Task ReadUntil(ConPtyConnection pty, string expected, TimeSpan timeout)
+    {
+        using var cts = new CancellationTokenSource(timeout);
+        var seen = new StringBuilder();
+        while (!seen.ToString().Contains(expected, StringComparison.Ordinal))
+        {
+            var result = await pty.Output.ReadAsync(cts.Token);
+            seen.Append(Encoding.UTF8.GetString(result.Buffer));
+            pty.Output.AdvanceTo(result.Buffer.End);
+        }
+    }
+
     [Fact]
     public async Task Input_CanWriteData()
     {

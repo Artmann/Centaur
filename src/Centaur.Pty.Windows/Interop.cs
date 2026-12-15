@@ -152,12 +152,18 @@ static class NativeMethods
     );
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool PeekNamedPipe(
-        IntPtr hNamedPipe,
-        byte[]? lpBuffer,
-        int nBufferSize,
-        IntPtr lpBytesRead,
-        out int lpTotalBytesAvail,
-        IntPtr lpBytesLeftThisMessage
+    public static extern bool CancelSynchronousIo(IntPtr hThread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenThread(
+        int dwDesiredAccess,
+        bool bInheritHandle,
+        int dwThreadId
     );
+
+    [DllImport("kernel32.dll")]
+    public static extern int GetCurrentThreadId();
+
+    /// <summary>The access <see cref="CancelSynchronousIo"/> needs on the thread it cancels.</summary>
+    public const int ThreadTerminate = 0x0001;
 }

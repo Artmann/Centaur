@@ -207,61 +207,31 @@ sealed class PseudoConsole : IDisposable
         }
     }
 
-    /// <summary>Reads whatever the shell has waiting: the byte count, 0 while the pipe is idle,
-    /// or -1 once it is closed or has errored.</summary>
+    /// <summary>Blocks until the shell writes, then returns the byte count; -1 once the pipe
+    /// is closed, has errored or the read was cancelled with <c>CancelSynchronousIo</c>.</summary>
     public int ReadOutput(byte[] buffer)
     {
-        var handle = ShellOutput.DangerousGetHandle();
-        if (
-            !NativeMethods.PeekNamedPipe(
-                handle,
-                null,
-                0,
-                IntPtr.Zero,
-                out var available,
-                IntPtr.Zero
-            )
-        )
-        {
-            return -1;
-        }
+        var read = NativeMethods.ReadFile(
+            ShellOutput.DangerousGetHandle(),
+            buffer,
+            buffer.Length,
+            out var bytesRead,
+            IntPtr.Zero
+        );
 
-        if (available == 0)
-        {
-            return 0;
-        }
-
-        if (
-            !NativeMethods.ReadFile(
-                handle,
-                buffer,
-                Math.Min(buffer.Length, available),
-                out var bytesRead,
-                IntPtr.Zero
-            )
-        )
-        {
-            return -1;
-        }
-
-        return bytesRead == 0 ? -1 : bytesRead;
+        return read && bytesRead > 0 ? bytesRead : -1;
     }
 
-    /// <summary>Writes a sequence to the shell's stdin. WriteFile blocks, so each segment goes
-    /// out on the thread pool rather than on the caller's.</summary>
-    public async Task WriteInputAsync(ReadOnlySequence<byte> buffer, CancellationToken ct)
+    /// <summary>Writes a sequence to the shell's stdin, on the caller's thread. Input is small
+    /// and the shell drains it at once, so the write returns about as soon as it starts; a hop
+    /// through the thread pool per keystroke cost more than the write itself.</summary>
+    public void WriteInput(ReadOnlySequence<byte> buffer)
     {
         var handle = ShellInput.DangerousGetHandle();
         foreach (var segment in buffer)
         {
             var data = segment.ToArray();
-            await Task.Run(
-                () =>
-                {
-                    NativeMethods.WriteFile(handle, data, data.Length, out _, IntPtr.Zero);
-                },
-                ct
-            );
+            NativeMethods.WriteFile(handle, data, data.Length, out _, IntPtr.Zero);
         }
     }
 
