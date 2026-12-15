@@ -250,6 +250,93 @@ public class ShellIntegrationTests : TempDirectory
         Assert.Contains("code=3", shell.ScreenText(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// PSReadLine 2.0, the one Windows PowerShell ships, keeps the history file's mutex for
+    /// good when it finds it abandoned: it takes ownership, retries, and releases only once.
+    /// Every other shell then waits out a one-second timeout on each Up before recalling. The
+    /// integration releases whatever its shell still owns at each prompt, where PSReadLine
+    /// never legitimately holds it.
+    /// </summary>
+    [PowerShellFact]
+    public async Task Integration_ReleasesHistoryMutexLeftOwnedAtPrompt()
+    {
+        await using var shell = await IntegratedShell.StartAsync(
+            TempDir,
+            IsolatedHistory() + ShellIntegration.Script
+        );
+        await shell.WaitFor(r => r.Count(x => x == "B") == 1);
+
+        // Owned twice, as PSReadLine's retry after an abandoned wait leaves it.
+        await shell.Write(
+            "$m = [Threading.Mutex]::new($false, "
+                + mutexNameExpression
+                + "); "
+                + "$null = $m.WaitOne(); $null = $m.WaitOne()\r"
+        );
+        await shell.WaitFor(r => r.Count(x => x == "B") == 2);
+
+        using var mutex = Mutex.OpenExisting(await shell.HistoryMutexName());
+        Assert.True(mutex.WaitOne(TimeSpan.FromSeconds(2)), "the shell still owns the mutex");
+        mutex.ReleaseMutex();
+    }
+
+    /// <summary>A shell killed while writing its history abandons the mutex. The next prompt
+    /// claims and releases it cleanly, before PSReadLine 2.0's broken retry can keep it.</summary>
+    [PowerShellFact]
+    public async Task Integration_ClearsAbandonedHistoryMutexAtPrompt()
+    {
+        await using var shell = await IntegratedShell.StartAsync(
+            TempDir,
+            IsolatedHistory() + ShellIntegration.Script
+        );
+        await shell.WaitFor(r => r.Count(x => x == "B") == 1);
+        var name = await shell.HistoryMutexName();
+
+        var abandoner = new Thread(() => new Mutex(false, name).WaitOne());
+        abandoner.Start();
+        abandoner.Join();
+        await shell.Write("\r");
+        await shell.WaitFor(r => r.Count(x => x == "B") >= 3);
+
+        using var mutex = Mutex.OpenExisting(name);
+        Assert.True(mutex.WaitOne(TimeSpan.FromSeconds(2)));
+        mutex.ReleaseMutex();
+    }
+
+    /// <summary>Finding out what the shell owns means releasing until PowerShell throws, and a
+    /// caught throw still lands in <c>$Error</c>. The user's error list must not grow a stray
+    /// entry at every prompt.</summary>
+    [PowerShellFact]
+    public async Task Integration_ReleasingHistoryMutex_LeavesErrorsAlone()
+    {
+        await using var shell = await IntegratedShell.StartAsync(
+            TempDir,
+            IsolatedHistory() + ShellIntegration.Script
+        );
+        await shell.WaitFor(r => r.Count(x => x == "B") == 1);
+
+        for (var prompt = 2; prompt <= 4; prompt++)
+        {
+            await shell.Write("\r");
+            var expected = prompt;
+            await shell.WaitFor(r => r.Count(x => x == "B") == expected);
+        }
+        await shell.Write("echo \"errors=$($Error.Count)\"\r");
+        await shell.WaitFor(r => r.Count(x => x == "B") == 5);
+
+        Assert.Contains("errors=0", shell.ScreenText(), StringComparison.Ordinal);
+    }
+
+    // The tests own their history file, so its mutex is theirs alone and never the user's.
+    string IsolatedHistory() =>
+        $"Set-PSReadLineOption -HistorySavePath '{Path.Combine(TempDir, "history.txt")}'\n";
+
+    // Static in some PSReadLine versions and an instance method on the singleton in others.
+    const string mutexNameExpression =
+        "$(& { $t = [Microsoft.PowerShell.PSConsoleReadLine]; "
+        + "$f = $t.GetMethod('GetHistorySaveFileMutexName', [Reflection.BindingFlags]'NonPublic,Static,Instance'); "
+        + "$f.Invoke($(if (!$f.IsStatic) { $t.GetField('_singleton', [Reflection.BindingFlags]'NonPublic,Static').GetValue($null) }), @()) })";
+
     sealed class PowerShellTheoryAttribute : TheoryAttribute
     {
         public PowerShellTheoryAttribute()
@@ -371,6 +458,22 @@ public class ShellIntegrationTests : TempDirectory
         }
 
         public Task Write(string text) => Write(Encoding.UTF8.GetBytes(text));
+
+        /// <summary>The name PSReadLine gives its history-file mutex, asked of the shell itself:
+        /// it is derived from the history path in a way that differs between versions.</summary>
+        public async Task<string> HistoryMutexName()
+        {
+            var prompts = Reports.Count(x => x == "B");
+            await Write("\"mutex=$(" + mutexNameExpression + ")=\"\r");
+            await WaitFor(r => r.Count(x => x == "B") > prompts);
+            var match = System.Text.RegularExpressions.Regex.Match(
+                ScreenText(),
+                "^mutex=(PSReadLineHistoryFile_[^=]+)=",
+                System.Text.RegularExpressions.RegexOptions.Multiline
+            );
+            Assert.True(match.Success, ScreenText());
+            return match.Groups[1].Value;
+        }
 
         async Task Write(byte[] data)
         {
