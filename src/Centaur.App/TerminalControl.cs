@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Centaur.App.Menus;
 using Centaur.App.Splits;
+using Centaur.Core.Diagnostics;
 using Centaur.Core.Hosting;
 using Centaur.Core.Terminal;
 using Centaur.Rendering;
@@ -257,7 +258,12 @@ public class TerminalControl : Control, IPaneTerminal
     // Called on the PTY read thread for every chunk the shell produced.
     void ParsePtyOutput(ReadOnlySequence<byte> bytes)
     {
-        surface.Process(bytes, suggestions.NoteParsedOutput);
+        shell.Latency.OutputArrived();
+        CentaurMetrics.OutputChunk.Record(bytes.Length);
+        using (CentaurMetrics.OutputParse.Measure())
+        {
+            surface.Process(bytes, suggestions.NoteParsedOutput);
+        }
 
         // PTY bytes can change anything visible - buffer contents, cursor visibility
         // (DECTCEM), alt-screen swap, scrollback. One flag covers them all.
@@ -372,6 +378,7 @@ public class TerminalControl : Control, IPaneTerminal
         var bytes = input.Encode(e.Key, e.KeyModifiers);
         if (bytes != null)
         {
+            shell.Latency.KeySent(TerminalInput.KindOf(e.Key, e.KeyModifiers));
             shell.Send(bytes);
             e.Handled = true;
         }
@@ -403,6 +410,7 @@ public class TerminalControl : Control, IPaneTerminal
         // Told before the send, so the read thread cannot mistake the echo of what was just
         // typed for the tail of a prompt.
         suggestions.NoteTypedText(e.Text);
+        shell.Latency.KeySent("text");
         shell.Send(Encoding.UTF8.GetBytes(e.Text));
         e.Handled = true;
     }
@@ -437,5 +445,9 @@ public class TerminalControl : Control, IPaneTerminal
                 bellFlash: appearance.BellFlashing
             )
         );
+
+        // The frame that carries the shell's answer is built here; the compositor draws it
+        // straight after, and that cost is timed apart as centaur.render.frame.
+        shell.Latency.FrameRendered();
     }
 }

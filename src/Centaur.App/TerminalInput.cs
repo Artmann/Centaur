@@ -104,6 +104,22 @@ public sealed class TerminalInput
         }
     }
 
+    /// <summary>The kind of key a latency sample is filed under: the keys whose answer comes
+    /// from somewhere other than the line editor's echo - history, completion, a new prompt -
+    /// get their own, so a slow one cannot hide among the letters.</summary>
+    public static string KindOf(Key key, KeyModifiers modifiers) =>
+        (key, modifiers.HasFlag(KeyModifiers.Control)) switch
+        {
+            (Key.Up, false) => "up",
+            (Key.Down, false) => "down",
+            (Key.Enter, false) => "enter",
+            (Key.Tab, false) => "tab",
+            (Key.Back, false) => "backspace",
+            (Key.Left or Key.Right or Key.Home or Key.End, false) => "cursor",
+            (_, true) => "ctrl",
+            _ => "other",
+        };
+
     /// <summary>The bytes a key press sends, or null when the key has nothing to send.</summary>
     public byte[]? Encode(Key key, KeyModifiers modifiers) =>
         modifiers.HasFlag(KeyModifiers.Control)

@@ -71,6 +71,18 @@ public static class ShellIntegration
                 "The shell integration script is missing from the build."
             );
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        return Compact(reader.ReadToEnd());
     }
+
+    // The script travels on the command line, base64 of UTF-16, so every character costs
+    // nearly three. Its comments and indentation are for whoever edits it, not the shell -
+    // and it holds no here-strings, the one place either would mean anything.
+    static string Compact(string script) =>
+        string.Join(
+            '\n',
+            script
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0 && !line.StartsWith('#'))
+        );
 }

@@ -11,6 +11,24 @@ try {
         Set-PSReadLineOption -PredictionSource None
     }
 } catch {}
+# PSReadLine 2.0, Windows PowerShell's, keeps the history file's mutex for good once it finds
+# it abandoned, and every other shell then waits a second on each Up. PSReadLine never holds
+# it across a prompt, so the prompt releases whatever this thread owns, abandoned included.
+# Releasing until it throws is the only way to know, so the errors it leaves are taken back out.
+function global:__centaurFreeHistory {
+    $t = 'Microsoft.PowerShell.PSConsoleReadLine' -as [type]
+    if (!$t) { return }
+    $c = $global:Error.Count
+    try {
+        $f = $t.GetMethod('GetHistorySaveFileMutexName', [Reflection.BindingFlags]'NonPublic,Static,Instance')
+        $n = $f.Invoke($(if (!$f.IsStatic) { $t.GetField('_singleton', [Reflection.BindingFlags]'NonPublic,Static').GetValue($null) }), @())
+        if ($global:__centaurMutex.Name -ne $n) { $global:__centaurMutex = @{ Name = $n; M = [Threading.Mutex]::new($false, $n) } }
+        $m = $global:__centaurMutex.M
+        try { $o = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $o = $true }
+        if ($o) { try { for ($i = 0; $i -lt 64; $i++) { $m.ReleaseMutex() } } catch {} }
+    } catch {}
+    while ($global:Error.Count -gt $c) { $global:Error.RemoveAt(0) }
+}
 function global:prompt {
     $ok = $?
     # Scoped to this call: under a profile's strict mode an unset $LASTEXITCODE throws on read.
@@ -19,8 +37,9 @@ function global:prompt {
     $e = [char]27
     $b = [char]7
     $s = ''
+    __centaurFreeHistory
     try {
-        $x = if ($ok) { 0 } elseif ($code) { $code } else { 1 }
+        $x =if ($ok) { 0 } elseif ($code) { $code } else { 1 }
         $s = "$e]133;D;$x$b"
         $h = Get-History -Count 1
         if ($global:__centaurLastId -eq -1) {
