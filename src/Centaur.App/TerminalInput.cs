@@ -23,6 +23,9 @@ public sealed class TerminalInput
     // whenever a full-screen program starts or exits, so it is read per keystroke.
     readonly VtParser parser;
 
+    // Whether the shell is at its own prompt: it decides who gets Ctrl+R.
+    readonly ShellPromptState prompt;
+
     public TerminalInput(
         ShellChannel shell,
         InlineSuggestions suggestions,
@@ -34,6 +37,7 @@ public sealed class TerminalInput
         this.suggestions = suggestions;
         this.events = events;
         this.parser = parser;
+        prompt = new ShellPromptState(parser);
     }
 
     /// <summary>Where the bytes go. The pane's shell; tests swap in a recorder, since a shell
@@ -58,6 +62,31 @@ public sealed class TerminalInput
             .Add(Key.Enter, KeyModifiers.None, AcceptListSelection)
             .Add(Key.Tab, KeyModifiers.None, AcceptSuggestion)
             .Add(Key.Escape, KeyModifiers.None, suggestions.CloseList);
+
+    /// <summary>
+    /// Registers the history search keys. Ctrl+R opens it only while the integrated shell sits
+    /// at its prompt; anywhere else - a command running, a full-screen program, a shell with no
+    /// integration - it declines, and the program gets the 0x12 its own reverse search wants.
+    /// Ctrl+Shift+R opens the search whatever is running, so it is always within reach.
+    /// </summary>
+    public KeyShortcutTable AddHistorySearchKeys(KeyShortcutTable table, Action openSearch) =>
+        // Ctrl+Shift+R first: the Ctrl+R entry would match it too, and decline it mid-command.
+        table
+            .Add(Key.R, KeyModifiers.Control | KeyModifiers.Shift, openSearch)
+            .Add(
+                Key.R,
+                KeyModifiers.Control,
+                () =>
+                {
+                    if (!prompt.AtPrompt)
+                    {
+                        return false;
+                    }
+
+                    openSearch();
+                    return true;
+                }
+            );
 
     /// <summary>
     /// A key the shortcut table does not route still has to close the list when it edits the
@@ -199,6 +228,7 @@ public sealed class TerminalInput
         }
 
         suggestions.NoteCommandSubmitted();
+        prompt.NoteCommandSubmitted();
     }
 
     // An integrated shell reports the command it actually runs (OSC 633;E), and the pane

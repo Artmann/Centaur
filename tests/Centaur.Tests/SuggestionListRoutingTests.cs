@@ -37,12 +37,7 @@ public class SuggestionListRoutingTests : TempDirectory
         };
         parser.Osc.PromptEnded += suggestions.NotePromptEnded;
 
-        var settings = new Settings(TempFile("settings.json"));
-        var shell = new ShellChannel(notifications, settings, @"C:\Code", _ => { }, () => { });
-        input = new TerminalInput(shell, suggestions, new TerminalEventBus(), parser)
-        {
-            Send = sent.Add,
-        };
+        input = RecordingTerminalInput.Create(TempFile("settings.json"), suggestions, parser, sent);
         shortcuts = input.AddSuggestionKeys(new KeyShortcutTable());
 
         Record("git status", 3);

@@ -28,7 +28,10 @@ chosen command.
   highlight and the ghost follows it; `Enter` or `Tab` puts the highlighted command on the line
   without running it; `Esc` closes the list. Typing refilters it. With no ghost, `Down` reaches
   the shell unchanged.
-- `hist-search` opens the reverse-search overlay on `Ctrl+R` and filters it by query.
+- `hist-search` opens the reverse-search overlay on `Ctrl+R` and filters it by query. `Ctrl+R`
+  only opens it while an integrated shell sits at its prompt; with a command running, a
+  full-screen program up, or a shell without integration, `Ctrl+R` reaches the program as `0x12`
+  for its own reverse search. `Ctrl+Shift+R` opens the overlay whatever is running.
 - `hist-run` runs the selected entry on Enter and closes the overlay.
 
 ## How to get to it (user POV)
@@ -36,8 +39,9 @@ chosen command.
 - Start typing a command that was run before, and press `Tab` to accept the ghost completion.
 - With a ghost showing, press `Down` to pick a different past command from a short list, then
   `Enter` or `Tab` to put it on the line.
-- Press `Ctrl+R` in a pane, type to filter, move with `Up`/`Down`, press Enter to run or `Esc`
-  to dismiss.
+- Press `Ctrl+R` at a prompt, type to filter, move with `Up`/`Down`, press Enter to run or `Esc`
+  to dismiss. Inside a program that wants `Ctrl+R` itself (`wsl`, `ssh`, a REPL), press
+  `Ctrl+Shift+R` instead.
 
 ## Driving it with control-centaur.ps1
 
@@ -59,6 +63,11 @@ Preconditions:
   of the window: the matching command on a highlighted row near client y `732`, a
   `Type to search...` input at y `772`, and a `1 / 1` counter at the right. Seeing the first
   tab's command in the second tab is the proof that history is shared, not per-pane.
+- **Let a running program keep Ctrl+R.** Run `cmd` at the prompt, wait ~2s, then
+  `& $c key -Combo ctrl+r` and `& $c shot -Name 39a-ctrl-r-passthrough`: no overlay opens,
+  because the command `cmd` is still running and never marks a prompt. `& $c key -Combo
+  ctrl+shift+r` and `& $c shot -Name 39b-ctrl-shift-r`: the overlay opens anyway. Dismiss it
+  with `escape`, then type `exit` and Enter to get back to PowerShell before the steps below.
 - **Filter it.** Run `& $c type -Text "marker"` and `& $c shot -Name 41-search-filtered`. The
   counter still shows a match and the row is still listed.
 - **Filter it to nothing.** Run `& $c type -Text "zzzz"` and
@@ -136,6 +145,11 @@ Preconditions:
 - In a split tab the overlay covers only the pane that pressed `Ctrl+R`. To check it, split
   right, `& $c focus -X 900 -Y 400`, press `ctrl+r`: the search box sits under the right pane
   (client x > 600), and the left pane stays visible. Before the fix it opened over the left pane.
+- `Ctrl+R` going to the shell instead of opening the overlay is correct whenever no new
+  PowerShell prompt has been drawn since the last Enter - for example right after a command was
+  submitted and is still running, or in a pane launched as `cmd.exe` or
+  `powershell.exe -NoLogo`, which have no integration. Use `Ctrl+Shift+R` in a recipe that must
+  open the overlay regardless.
 - Enter in the overlay executes immediately. Never leave a destructive command in this run's
   history and then drive reverse search over it.
 - `Tab` accepts the ghost suggestion before the shell ever sees it, so `Tab` does not do the
