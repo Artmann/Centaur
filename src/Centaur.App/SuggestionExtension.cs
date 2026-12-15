@@ -8,6 +8,7 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
     readonly CommandHistory history;
     readonly INotificationService notifications;
     readonly string powerShellHistoryPath;
+    readonly BackgroundSaver saver;
     IDisposable? commandSub;
 
     public int Priority => 100;
@@ -21,6 +22,10 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
         this.powerShellHistoryPath = powerShellHistoryPath ?? ConfigPaths.PowerShellHistoryFile();
         this.history = history;
         this.notifications = notifications;
+
+        // Saving flushes the whole history to the disk, ~15ms on every Enter if it ran on the
+        // UI thread, right as the next prompt is drawn.
+        saver = new BackgroundSaver(history.Save, reportSaveError);
     }
 
     public Task ActivateAsync(IExtensionContext context)
@@ -92,26 +97,20 @@ public class SuggestionExtension : IExtension, ISuggestionProvider
         saveHistory();
     }
 
-    void saveHistory()
-    {
-        try
-        {
-            history.Save();
-        }
-        catch (Exception ex)
-        {
-            notifications.Show(
-                "History Error",
-                $"Could not save command history: {ex.Message}",
-                NotificationSeverity.Warning
-            );
-        }
-    }
+    void saveHistory() => saver.Request();
+
+    void reportSaveError(Exception ex) =>
+        notifications.Show(
+            "History Error",
+            $"Could not save command history: {ex.Message}",
+            NotificationSeverity.Warning
+        );
 
     public ValueTask DisposeAsync()
     {
         GC.SuppressFinalize(this);
         commandSub?.Dispose();
+        saver.Flush();
         return ValueTask.CompletedTask;
     }
 }
