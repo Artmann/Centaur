@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.4.0](https://github.com/Artmann/Centaur/compare/Centaur-v1.3.1...Centaur-v1.4.0) (2026-12-15)
+
+
+### Features
+
+* **history:** let a running program keep Ctrl+R, and open search with Ctrl+Shift+R anywhere ([#30](https://github.com/Artmann/Centaur/issues/30)) ([3fe615a](https://github.com/Artmann/Centaur/commit/3fe615a2d1a3c9d380420cf71d8e014c283cb661))
+
+
+### Bug Fixes
+
+* **pty:** wait on the reader with a timeout instead of racing a delay task ([a17748c](https://github.com/Artmann/Centaur/commit/a17748c43867c65ddab61da3514debd389d4f20e))
+* **rendering:** stop keeping every renderer a settings change replaced ([7ab04be](https://github.com/Artmann/Centaur/commit/7ab04bed53bdfec75260129d92edb06eb8daa39f))
+* **shell:** make Up instant again, and measure keystroke latency locally ([#28](https://github.com/Artmann/Centaur/issues/28)) ([d3eded5](https://github.com/Artmann/Centaur/commit/d3eded5797d3c7520dead13bc98c04caecd793f2))
+* **vt:** cap OSC payloads and let go of a buffer a large one grew ([f778d3f](https://github.com/Artmann/Centaur/commit/f778d3f200252538697949f28531d837b2817b92))
+* **vt:** stop a huge CSI count from freezing the pane ([c49cc41](https://github.com/Artmann/Centaur/commit/c49cc41196e49ebceb2a85570e66cb304d130b4e))
+
+
+### Performance
+
+* **history:** rank suggestions without copying or sorting the whole history ([f4b9216](https://github.com/Artmann/Centaur/commit/f4b9216c6a60b82031ada6da06bfc1034d5f86b5))
+* **history:** save history off the UI thread ([f0422cf](https://github.com/Artmann/Centaur/commit/f0422cfb7666e488d3cb1f5d19c5553f5d2db137))
+* **pty:** read shell output the moment it is written ([d7001b0](https://github.com/Artmann/Centaur/commit/d7001b010c8b4703860b3fdbde39d1a4d433d265))
+* **rendering:** batch glyphs by colour in one pass instead of one scan per colour ([a82efdd](https://github.com/Artmann/Centaur/commit/a82efddd16aee142ac1dcdd4a559d97210069e10))
+* **settings:** write the last folder off the UI thread ([68978fb](https://github.com/Artmann/Centaur/commit/68978fb60c9e2d95dfc48b9cbf548ca5604f4bd2))
+
 ## [1.3.1](https://github.com/Artmann/Centaur/compare/Centaur-v1.3.0...Centaur-v1.3.1) (2026-12-12)
 
 
