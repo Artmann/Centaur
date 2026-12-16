@@ -1,7 +1,15 @@
 namespace Centaur.Core.Terminal;
 
-public record Cell(char character = ' ', uint foreground = 0xFFFFFFFF, uint background = 0xFF000000)
+/// <summary>One grid position. <paramref name="codepoint"/> is a whole Unicode scalar, not a
+/// UTF-16 unit, so a character outside the BMP is one cell rather than two surrogate halves.
+/// A wide character (CJK, emoji) puts its codepoint in its first column and
+/// <see cref="WideSpacer"/> in the second.</summary>
+public record Cell(int codepoint = ' ', uint foreground = 0xFFFFFFFF, uint background = 0xFF000000)
 {
+    /// <summary>The codepoint of the column a wide character spills into: never drawn, never
+    /// copied.</summary>
+    public const int WideSpacer = 0;
+
     public bool bold { get; init; }
     public bool faint { get; init; }
     public bool italic { get; init; }

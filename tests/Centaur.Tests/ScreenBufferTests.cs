@@ -31,8 +31,8 @@ public class ScreenBufferTests
         buffer.Write('H');
         buffer.Write('i');
 
-        Assert.Equal('H', buffer[0, 0].character);
-        Assert.Equal('i', buffer[1, 0].character);
+        Assert.Equal('H', buffer[0, 0].codepoint);
+        Assert.Equal('i', buffer[1, 0].codepoint);
         Assert.Equal(2, buffer.cursorX);
     }
 
@@ -46,7 +46,7 @@ public class ScreenBufferTests
         buffer.Write('C');
         buffer.Write('D');
 
-        Assert.Equal('D', buffer[0, 1].character);
+        Assert.Equal('D', buffer[0, 1].codepoint);
         Assert.Equal(1, buffer.cursorX); // Cursor advances after writing
         Assert.Equal(1, buffer.cursorY);
     }
@@ -61,7 +61,7 @@ public class ScreenBufferTests
 
         buffer.Clear();
 
-        Assert.Equal(' ', buffer[0, 0].character);
+        Assert.Equal(' ', buffer[0, 0].codepoint);
         Assert.Equal(0, buffer.cursorX);
         Assert.Equal(0, buffer.cursorY);
     }
@@ -73,7 +73,7 @@ public class ScreenBufferTests
 
         var cell = buffer[-1, -1];
 
-        Assert.Equal(' ', cell.character);
+        Assert.Equal(' ', cell.codepoint);
     }
 
     [Fact]
@@ -211,11 +211,11 @@ public class ScreenBufferTests
 
         var snapshot = buffer.Snapshot();
         // Top row of snapshot should be the scrollback row
-        Assert.Equal('X', snapshot[0, 0].character);
-        Assert.Equal('Y', snapshot[1, 0].character);
-        Assert.Equal('Z', snapshot[2, 0].character);
+        Assert.Equal('X', snapshot[0, 0].codepoint);
+        Assert.Equal('Y', snapshot[1, 0].codepoint);
+        Assert.Equal('Z', snapshot[2, 0].codepoint);
         // Second row should be first row of live buffer (A)
-        Assert.Equal('A', snapshot[0, 1].character);
+        Assert.Equal('A', snapshot[0, 1].codepoint);
     }
 
     [Fact]

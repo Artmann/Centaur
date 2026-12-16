@@ -36,6 +36,18 @@ public class TextSelectionExtractTests
     }
 
     [Fact]
+    public void ExtractText_WideEmoji_CopiesTheWholeCharacterOnce()
+    {
+        var buffer = new ScreenBuffer(10, 3);
+        var parser = new VtParser(buffer, CatppuccinThemes.Macchiato);
+        parser.Send("\U0001F69A touch");
+
+        var text = TextSelection.ExtractText(buffer, new TextSelection(0, 0, 8, 0));
+
+        Assert.Equal("\U0001F69A touch", text);
+    }
+
+    [Fact]
     public void ExtractText_TrimsTrailingSpaces()
     {
         var buffer = new ScreenBuffer(10, 3);

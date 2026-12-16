@@ -119,7 +119,7 @@ sealed class TerminalSession : IAsyncDisposable
         var row = b.GetRow(y);
         for (var x = 0; x < row.Length; x++)
         {
-            sb.Append(row[x].character);
+            sb.Append(char.ConvertFromUtf32(row[x].codepoint));
         }
         return sb.ToString().TrimEnd();
     }

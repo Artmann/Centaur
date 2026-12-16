@@ -17,7 +17,7 @@ public class VtParserOscTests
         // ESC ] 0;title BEL
         parser.Process(Encoding.ASCII.GetBytes("\x1b]0;My Window Title\a"));
 
-        Assert.Equal(' ', buffer[0, 0].character);
+        Assert.Equal(' ', buffer[0, 0].codepoint);
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public class VtParserOscTests
         // ESC ] 0;title ESC backslash
         parser.Process(Encoding.ASCII.GetBytes("\x1b]0;title\x1b\\"));
 
-        Assert.Equal(' ', buffer[0, 0].character);
+        Assert.Equal(' ', buffer[0, 0].codepoint);
     }
 
     [Fact]
@@ -40,11 +40,11 @@ public class VtParserOscTests
 
         parser.Process(Encoding.ASCII.GetBytes("\x1b]0;title\a" + "hello"));
 
-        Assert.Equal('h', buffer[0, 0].character);
-        Assert.Equal('e', buffer[1, 0].character);
-        Assert.Equal('l', buffer[2, 0].character);
-        Assert.Equal('l', buffer[3, 0].character);
-        Assert.Equal('o', buffer[4, 0].character);
+        Assert.Equal('h', buffer[0, 0].codepoint);
+        Assert.Equal('e', buffer[1, 0].codepoint);
+        Assert.Equal('l', buffer[2, 0].codepoint);
+        Assert.Equal('l', buffer[3, 0].codepoint);
+        Assert.Equal('o', buffer[4, 0].codepoint);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class VtParserOscTests
 
         parser.Process(Encoding.ASCII.GetBytes("\x1b]0;first\a\x1b]0;second\a" + "AB"));
 
-        Assert.Equal('A', buffer[0, 0].character);
-        Assert.Equal('B', buffer[1, 0].character);
+        Assert.Equal('A', buffer[0, 0].codepoint);
+        Assert.Equal('B', buffer[1, 0].codepoint);
     }
 }

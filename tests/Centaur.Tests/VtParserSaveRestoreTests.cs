@@ -49,7 +49,7 @@ public class VtParserSaveRestoreTests : VtParserFixture
 
         Send($"{decsc}\x1b[0m{decrc}Y");
 
-        Assert.Equal(styled with { character = 'Y' }, buffer[1, 0]);
+        Assert.Equal(styled with { codepoint = 'Y' }, buffer[1, 0]);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class VtParserSaveRestoreTests : VtParserFixture
     {
         Send($"\x1b[5;10H{decsc}\x1b[20;40H{decrc}X");
 
-        Assert.Equal('X', buffer[9, 4].character);
+        Assert.Equal('X', buffer[9, 4].codepoint);
     }
 
     // CSI s / CSI u is the ANSI.SYS spelling of the same register.
@@ -77,7 +77,7 @@ public class VtParserSaveRestoreTests : VtParserFixture
         Send($"\x1b[3;7H\x1b[31;7mX{decrc}Y");
 
         var restored = buffer[0, 0];
-        Assert.Equal('Y', restored.character);
+        Assert.Equal('Y', restored.codepoint);
         Assert.Equal(theme.Foreground, restored.foreground);
         Assert.Equal(theme.Background, restored.background);
         Assert.False(restored.inverse);

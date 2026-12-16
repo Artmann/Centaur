@@ -507,7 +507,7 @@ public class ShellIntegrationTests : TempDirectory
             var text = new StringBuilder(row.Length);
             foreach (var cell in row)
             {
-                text.Append(cell.character);
+                text.Append(char.ConvertFromUtf32(cell.codepoint));
             }
             return text.ToString().TrimEnd();
         }

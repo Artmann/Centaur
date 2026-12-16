@@ -16,11 +16,11 @@ internal sealed class FontFallbackResolver : IDisposable
 
     // codepoint -> matched fallback typeface (null = primary covers it, or no match found).
     // Read on the render thread, written by the resolver, so it must be concurrent.
-    readonly ConcurrentDictionary<char, SKTypeface?> cache = new();
+    readonly ConcurrentDictionary<int, SKTypeface?> cache = new();
 
     // Codepoints already queued for background resolution, so each is enqueued at most once.
-    readonly ConcurrentDictionary<char, byte> pending = new();
-    readonly BlockingCollection<char> queue = new();
+    readonly ConcurrentDictionary<int, byte> pending = new();
+    readonly BlockingCollection<int> queue = new();
     readonly Thread resolver;
 
     // One SKFont per (typeface, bold, italic) combination, sized identically to the primary
@@ -41,11 +41,11 @@ internal sealed class FontFallbackResolver : IDisposable
     }
 
     /// <summary>Test hook: has the background resolver answered for this codepoint yet?</summary>
-    internal bool IsResolved(char c) => cache.ContainsKey(c);
+    internal bool IsResolved(int c) => cache.ContainsKey(c);
 
     /// <summary>The typeface to draw <paramref name="c"/> with, or null for the primary font.
     /// Never blocks: an unresolved codepoint is queued and falls back to the primary font.</summary>
-    public SKTypeface? ResolveTypeface(char c)
+    public SKTypeface? ResolveTypeface(int c)
     {
         if (cache.TryGetValue(c, out var cached))
         {

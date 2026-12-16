@@ -1,3 +1,4 @@
+using System.Text;
 using Avalonia.Threading;
 using Centaur.Core.Hosting;
 using Centaur.Core.Terminal;
@@ -309,13 +310,17 @@ public sealed class InlineSuggestions
             }
 
             var row = buffer.GetRow(buffer.cursorY);
-            var chars = new char[length];
+            var typed = new StringBuilder(length);
             for (var i = 0; i < length; i++)
             {
-                chars[i] = row[promptEndColumn + i].character;
+                var codepoint = row[promptEndColumn + i].codepoint;
+                if (codepoint != Cell.WideSpacer)
+                {
+                    typed.Append(char.ConvertFromUtf32(codepoint));
+                }
             }
 
-            return new string(chars);
+            return typed.ToString();
         }
     }
 

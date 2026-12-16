@@ -31,35 +31,35 @@ public class VtParserRobustnessTests
     public void Sgr_TooManyParams_RecoversAndPrints()
     {
         parser.Send("\x1b[" + string.Concat(Enumerable.Repeat("1;", 200)) + "mX");
-        Assert.Equal('X', buffer[0, 0].character);
+        Assert.Equal('X', buffer[0, 0].codepoint);
     }
 
     [Fact]
     public void Csi_ParamTooLong_RecoversAndPrints()
     {
         parser.Send("\x1b[11111111111111111111mX");
-        Assert.Equal('X', buffer[0, 0].character);
+        Assert.Equal('X', buffer[0, 0].codepoint);
     }
 
     [Fact]
     public void Sgr_ColonAndSemicolonMixed_RecoversAndPrints()
     {
         parser.Send("\x1b[38:2:0:1:2:3;1mX");
-        Assert.Equal('X', buffer[0, 0].character);
+        Assert.Equal('X', buffer[0, 0].codepoint);
     }
 
     [Fact]
     public void Sgr_DirectColorFgMissingColor_DoesNotCrash()
     {
         parser.Send("\x1b[38;5mX");
-        Assert.Equal('X', buffer[0, 0].character);
+        Assert.Equal('X', buffer[0, 0].codepoint);
     }
 
     [Fact]
     public void Sgr_DirectColorBgMissingColor_DoesNotCrash()
     {
         parser.Send("\x1b[48;5mX");
-        Assert.Equal('X', buffer[0, 0].character);
+        Assert.Equal('X', buffer[0, 0].codepoint);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class VtParserRobustnessTests
     {
         // "ESC[58:4:m" historically tripped an assertion in Ghostty.
         parser.Send("\x1b[58:4:mX");
-        Assert.Equal('X', buffer[0, 0].character);
+        Assert.Equal('X', buffer[0, 0].codepoint);
     }
 
     /// <summary>A huge count used to loop that many times under the buffer lock: a stray
@@ -98,10 +98,10 @@ public class VtParserRobustnessTests
     {
         parser.Send("abcdef\x1b[1;3H\x1b[99999999P");
 
-        Assert.Equal('a', buffer[0, 0].character);
-        Assert.Equal('b', buffer[1, 0].character);
-        Assert.Equal(' ', buffer[2, 0].character);
-        Assert.Equal(' ', buffer[5, 0].character);
+        Assert.Equal('a', buffer[0, 0].codepoint);
+        Assert.Equal('b', buffer[1, 0].codepoint);
+        Assert.Equal(' ', buffer[2, 0].codepoint);
+        Assert.Equal(' ', buffer[5, 0].codepoint);
     }
 
     [Fact]
@@ -109,9 +109,9 @@ public class VtParserRobustnessTests
     {
         parser.Send("abcdef\x1b[1;3H\x1b[2147483647@");
 
-        Assert.Equal('b', buffer[1, 0].character);
-        Assert.Equal(' ', buffer[2, 0].character);
-        Assert.Equal(' ', buffer[79, 0].character);
+        Assert.Equal('b', buffer[1, 0].codepoint);
+        Assert.Equal(' ', buffer[2, 0].codepoint);
+        Assert.Equal(' ', buffer[79, 0].codepoint);
     }
 
     /// <summary>The parameter list is reused for every sequence and keeps its capacity, so an
@@ -128,7 +128,7 @@ public class VtParserRobustnessTests
         var grew = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.True(grew < 64 * 1024, $"Allocated {grew} bytes");
         parser.Send("mX");
-        Assert.Equal('X', buffer[0, 0].character);
+        Assert.Equal('X', buffer[0, 0].codepoint);
     }
 
     /// <summary>An OSC with no terminator, such as from a program that crashed mid-title,

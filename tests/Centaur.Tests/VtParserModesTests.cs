@@ -19,7 +19,7 @@ public class VtParserModesTests : VtParserFixture
     {
         for (int y = 0; y < expected.Length; y++)
         {
-            Assert.Equal(expected[y], buffer[0, y].character);
+            Assert.Equal(expected[y], buffer[0, y].codepoint);
         }
     }
 
@@ -178,7 +178,7 @@ public class VtParserModesTests : VtParserFixture
 
         Assert.True(parser.IsAlternateScreen);
         // Alt screen should be clean
-        Assert.Equal(' ', parser.ActiveBuffer[0, 0].character);
+        Assert.Equal(' ', parser.ActiveBuffer[0, 0].codepoint);
     }
 
     [Fact]
@@ -193,8 +193,8 @@ public class VtParserModesTests : VtParserFixture
 
         Assert.False(parser.IsAlternateScreen);
         // Original content should be preserved
-        Assert.Equal('H', buffer[0, 0].character);
-        Assert.Equal('e', buffer[1, 0].character);
+        Assert.Equal('H', buffer[0, 0].codepoint);
+        Assert.Equal('e', buffer[1, 0].codepoint);
     }
 
     [Fact]

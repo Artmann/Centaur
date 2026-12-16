@@ -92,7 +92,7 @@ sealed class SgrPen
     }
 
     /// <summary>The cell to write for <paramref name="c"/> under the current styles.</summary>
-    public Cell Paint(char c) => template with { character = c };
+    public Cell Paint(int codepoint) => template with { codepoint = codepoint };
 
     /// <summary>The whole pen, for DECSC to hold until DECRC hands it back. The template is
     /// an immutable record, so the snapshot cannot be disturbed by later SGR.</summary>

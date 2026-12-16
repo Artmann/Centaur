@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Centaur.Core.Pty;
 using Centaur.Core.Terminal;
 using Centaur.Rendering;
@@ -191,7 +192,7 @@ public class TerminalRenderE2ETests
         {
             for (var x = b.columns - 1; x >= 0; x--)
             {
-                if (b[x, y].character == ' ' && !(x == b.cursorX && y == b.cursorY))
+                if (b[x, y].codepoint == ' ' && !(x == b.cursorX && y == b.cursorY))
                 {
                     return (x, y);
                 }
@@ -203,12 +204,12 @@ public class TerminalRenderE2ETests
     static string RowText(ScreenBuffer b, int y)
     {
         var row = b.GetRow(y);
-        var chars = new char[row.Length];
+        var text = new StringBuilder(row.Length);
         for (var x = 0; x < row.Length; x++)
         {
-            chars[x] = row[x].character;
+            text.Append(char.ConvertFromUtf32(row[x].codepoint));
         }
-        return new string(chars).TrimEnd();
+        return text.ToString().TrimEnd();
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Centaur.Core.Terminal;
 
 public class VtParser
@@ -104,10 +106,10 @@ public class VtParser
             switch (tokenizer.Feed(b))
             {
                 case VtToken.Print:
-                    foreach (var c in tokenizer.Text)
-                    {
-                        ScreenOps.Write(buffer, pen.Paint(c));
-                    }
+                    // The tokenizer yields one codepoint at a time; one outside the BMP arrives
+                    // as a surrogate pair and must reach the grid whole.
+                    Rune.DecodeFromUtf16(tokenizer.Text, out var rune, out _);
+                    ScreenOps.Write(buffer, pen.Paint(rune.Value), CharWidth.Of(rune.Value));
                     break;
                 case VtToken.Control:
                     if (tokenizer.Code == 0x07)

@@ -102,7 +102,7 @@ public class ScreenBufferScrollRegionTests
     {
         for (int y = 0; y < expected.Length; y++)
         {
-            Assert.Equal(expected[y], buffer[0, y].character);
+            Assert.Equal(expected[y], buffer[0, y].codepoint);
         }
     }
 }

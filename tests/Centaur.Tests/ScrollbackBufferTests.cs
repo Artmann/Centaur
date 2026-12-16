@@ -35,9 +35,9 @@ public class ScrollbackBufferTests
 
         var stored = buffer.GetLine(0);
         Assert.Equal(3, stored.Length);
-        Assert.Equal('X', stored[0].character);
-        Assert.Equal('Y', stored[1].character);
-        Assert.Equal('Z', stored[2].character);
+        Assert.Equal('X', stored[0].codepoint);
+        Assert.Equal('Y', stored[1].codepoint);
+        Assert.Equal('Z', stored[2].codepoint);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class ScrollbackBufferTests
         row[0] = new Cell('Z');
 
         var stored = buffer.GetLine(0);
-        Assert.Equal('A', stored[0].character);
+        Assert.Equal('A', stored[0].codepoint);
     }
 
     [Fact]
@@ -61,9 +61,9 @@ public class ScrollbackBufferTests
         buffer.PushLine(new Cell[] { new('2') });
         buffer.PushLine(new Cell[] { new('3') });
 
-        Assert.Equal('1', buffer.GetLine(0)[0].character);
-        Assert.Equal('2', buffer.GetLine(1)[0].character);
-        Assert.Equal('3', buffer.GetLine(2)[0].character);
+        Assert.Equal('1', buffer.GetLine(0)[0].codepoint);
+        Assert.Equal('2', buffer.GetLine(1)[0].codepoint);
+        Assert.Equal('3', buffer.GetLine(2)[0].codepoint);
     }
 
     [Fact]
@@ -76,9 +76,9 @@ public class ScrollbackBufferTests
         buffer.PushLine(new Cell[] { new('D') });
 
         Assert.Equal(3, buffer.Count);
-        Assert.Equal('B', buffer.GetLine(0)[0].character);
-        Assert.Equal('C', buffer.GetLine(1)[0].character);
-        Assert.Equal('D', buffer.GetLine(2)[0].character);
+        Assert.Equal('B', buffer.GetLine(0)[0].codepoint);
+        Assert.Equal('C', buffer.GetLine(1)[0].codepoint);
+        Assert.Equal('D', buffer.GetLine(2)[0].codepoint);
     }
 
     [Fact]
@@ -91,8 +91,8 @@ public class ScrollbackBufferTests
         }
 
         Assert.Equal(2, buffer.Count);
-        Assert.Equal('I', buffer.GetLine(0)[0].character);
-        Assert.Equal('J', buffer.GetLine(1)[0].character);
+        Assert.Equal('I', buffer.GetLine(0)[0].codepoint);
+        Assert.Equal('J', buffer.GetLine(1)[0].codepoint);
     }
 
     [Fact]

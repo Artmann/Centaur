@@ -45,12 +45,25 @@ public readonly record struct TextSelection(
         return true;
     }
 
-    static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+    static bool IsWordChar(int codepoint) =>
+        codepoint == '_' || (Rune.TryCreate(codepoint, out var rune) && Rune.IsLetterOrDigit(rune));
+
+    /// <summary>Whether the cell at a column is part of a word. The second column of a wide
+    /// character answers for the character, so CJK text selects as one run.</summary>
+    static bool IsWordCell(ScreenBuffer buffer, int col, int row)
+    {
+        var codepoint = buffer[col, row].codepoint;
+        if (codepoint == Cell.WideSpacer && col > 0)
+        {
+            codepoint = buffer[col - 1, row].codepoint;
+        }
+        return IsWordChar(codepoint);
+    }
 
     public static int FindWordStart(ScreenBuffer buffer, int col, int row)
     {
-        bool wordChar = IsWordChar(buffer[col, row].character);
-        while (col > 0 && IsWordChar(buffer[col - 1, row].character) == wordChar)
+        bool wordChar = IsWordCell(buffer, col, row);
+        while (col > 0 && IsWordCell(buffer, col - 1, row) == wordChar)
         {
             col--;
         }
@@ -59,8 +72,8 @@ public readonly record struct TextSelection(
 
     public static int FindWordEnd(ScreenBuffer buffer, int col, int row)
     {
-        bool wordChar = IsWordChar(buffer[col, row].character);
-        while (col < buffer.columns - 1 && IsWordChar(buffer[col + 1, row].character) == wordChar)
+        bool wordChar = IsWordCell(buffer, col, row);
+        while (col < buffer.columns - 1 && IsWordCell(buffer, col + 1, row) == wordChar)
         {
             col++;
         }
@@ -77,26 +90,35 @@ public readonly record struct TextSelection(
 
             for (int x = startX; x < endX; x++)
             {
-                sb.Append(buffer[x, y].character);
+                AppendCell(sb, buffer[x, y]);
             }
 
             if (y < sel.EndRow)
             {
-                // Trim trailing spaces from this line
-                while (sb.Length > 0 && sb[sb.Length - 1] == ' ')
-                {
-                    sb.Length--;
-                }
+                TrimTrailingSpaces(sb);
                 sb.Append('\n');
             }
         }
 
-        // Trim trailing spaces on last line
+        TrimTrailingSpaces(sb);
+        return sb.ToString();
+    }
+
+    /// <summary>Appends a cell's character, skipping the second column of a wide character so
+    /// it is copied once.</summary>
+    static void AppendCell(StringBuilder sb, Cell cell)
+    {
+        if (cell.codepoint != Cell.WideSpacer)
+        {
+            sb.Append(char.ConvertFromUtf32(cell.codepoint));
+        }
+    }
+
+    static void TrimTrailingSpaces(StringBuilder sb)
+    {
         while (sb.Length > 0 && sb[sb.Length - 1] == ' ')
         {
             sb.Length--;
         }
-
-        return sb.ToString();
     }
 }

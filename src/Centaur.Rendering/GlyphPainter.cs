@@ -36,7 +36,7 @@ internal sealed class GlyphPainter : IDisposable
     }
 
     /// <summary>Test hook: has the background fallback resolver answered for this codepoint?</summary>
-    internal bool IsFallbackResolved(char c) => fallbacks.IsResolved(c);
+    internal bool IsFallbackResolved(int c) => fallbacks.IsResolved(c);
 
     /// <summary>Gathers every drawable cell of the grid into the scratch arrays, reporting how
     /// many glyphs <see cref="DrawCollected"/> should emit.</summary>
@@ -65,11 +65,11 @@ internal sealed class GlyphPainter : IDisposable
                 }
 
                 var glyphFont = fallbacks.GetFont(
-                    fallbacks.ResolveTypeface(cell.character),
+                    fallbacks.ResolveTypeface(cell.codepoint),
                     cell.bold,
                     cell.italic
                 );
-                buffers.glyphs[count] = glyphFont.GetGlyph(cell.character);
+                buffers.glyphs[count] = glyphFont.GetGlyph(cell.codepoint);
                 buffers.fonts[count] = glyphFont;
                 buffers.positions[count] = new SKPoint(x * cellWidth, py);
                 buffers.colors[count] = CellColors.Foreground(cell, x, y, selection);
@@ -87,7 +87,7 @@ internal sealed class GlyphPainter : IDisposable
     /// <summary>Blank cells carry no glyph, SGR 8 conceals it, and a blinking cell drops it for
     /// the off half of the blink cycle - but all three can still be decorated.</summary>
     static bool HasVisibleGlyph(Cell cell, bool blinkVisible) =>
-        cell.character > ' ' && !cell.invisible && (blinkVisible || !cell.blink);
+        cell.codepoint > ' ' && !cell.invisible && (blinkVisible || !cell.blink);
 
     /// <summary>Draws the collected glyphs, one text blob per (colour, font) run, in the order
     /// each run first appears. Grouping is a counting sort, linear in the glyph count: a
@@ -165,11 +165,11 @@ internal sealed class GlyphPainter : IDisposable
     public void DrawGlyph(SKCanvas canvas, Cell cell, int column, int row, uint color)
     {
         var glyphFont = fallbacks.GetFont(
-            fallbacks.ResolveTypeface(cell.character),
+            fallbacks.ResolveTypeface(cell.codepoint),
             cell.bold,
             cell.italic
         );
-        buffers.runGlyphs[0] = glyphFont.GetGlyph(cell.character);
+        buffers.runGlyphs[0] = glyphFont.GetGlyph(cell.codepoint);
         buffers.runPositions[0] = new SKPoint(column * cellWidth, row * cellHeight + textYOffset);
         DrawRun(canvas, glyphFont, 0, 1, color);
     }

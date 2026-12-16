@@ -8,16 +8,49 @@ namespace Centaur.Core.Terminal;
 static class ScreenOps
 {
     /// <summary>Prints <paramref name="cell"/> at the cursor, wrapping to the next line first
-    /// when the cursor has run past the last column.</summary>
-    public static void Write(ScreenBuffer buffer, Cell cell)
+    /// when the cursor has run past the last column - or, for a two-column character, when
+    /// only the last column is left, since half of one cannot be shown.</summary>
+    public static void Write(ScreenBuffer buffer, Cell cell, int width = 1)
     {
-        if (buffer.cursorX >= buffer.columns)
+        if (
+            buffer.cursorX >= buffer.columns
+            || (width == 2 && buffer.cursorX == buffer.columns - 1)
+        )
         {
             buffer.cursorX = 0;
             LineFeed(buffer);
         }
-        buffer[buffer.cursorX, buffer.cursorY] = cell;
-        buffer.cursorX++;
+
+        // Too narrow a screen to hold it at all: show the lead half rather than nothing.
+        if (width == 2 && buffer.columns < 2)
+        {
+            width = 1;
+        }
+
+        var x = buffer.cursorX;
+        var y = buffer.cursorY;
+        BreakWideChar(buffer, x, y);
+        buffer[x, y] = cell;
+        if (width == 2)
+        {
+            BreakWideChar(buffer, x + 1, y);
+            buffer[x + 1, y] = cell with { codepoint = Cell.WideSpacer };
+        }
+        buffer.cursorX += width;
+    }
+
+    /// <summary>About to overwrite one column of a wide character: blank the other column too,
+    /// so no half of it is left behind.</summary>
+    static void BreakWideChar(ScreenBuffer buffer, int x, int y)
+    {
+        if (buffer[x, y].codepoint == Cell.WideSpacer && x > 0)
+        {
+            buffer[x - 1, y] = buffer[x - 1, y] with { codepoint = ' ' };
+        }
+        else if (x + 1 < buffer.columns && buffer[x + 1, y].codepoint == Cell.WideSpacer)
+        {
+            buffer[x + 1, y] = buffer[x + 1, y] with { codepoint = ' ' };
+        }
     }
 
     /// <summary>Moves down one row, scrolling the region when the cursor is on its last row.

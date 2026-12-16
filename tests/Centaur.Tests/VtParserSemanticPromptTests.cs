@@ -78,8 +78,8 @@ public class VtParserSemanticPromptTests
     public void Osc133_DoesNotEmitVisibleOutput()
     {
         parser.Send("\x1b]133;A\ahi");
-        Assert.Equal('h', buffer[0, 0].character);
-        Assert.Equal('i', buffer[1, 0].character);
+        Assert.Equal('h', buffer[0, 0].codepoint);
+        Assert.Equal('i', buffer[1, 0].codepoint);
     }
 
     [Fact]

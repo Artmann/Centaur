@@ -78,7 +78,7 @@ public class VtParserOscTitleTests
     {
         // The title sequence itself must not print to the grid.
         parser.Send("\x1b]0;title\ahi");
-        Assert.Equal('h', buffer[0, 0].character);
-        Assert.Equal('i', buffer[1, 0].character);
+        Assert.Equal('h', buffer[0, 0].codepoint);
+        Assert.Equal('i', buffer[1, 0].codepoint);
     }
 }

@@ -88,7 +88,7 @@ public class TerminalRenderer : IDisposable
     }
 
     /// <summary>Test hook: has font fallback for this codepoint been resolved off-thread yet?</summary>
-    internal bool IsFallbackResolved(char c) => glyphs.IsFallbackResolved(c);
+    internal bool IsFallbackResolved(int c) => glyphs.IsFallbackResolved(c);
 
     public void Render(
         SKCanvas canvas,
@@ -233,7 +233,7 @@ public class TerminalRenderer : IDisposable
 
         // Re-draw the character under the cursor inverted, so it stays readable.
         var cell = buffer[column, row];
-        if (cell.character > ' ' && !cell.invisible)
+        if (cell.codepoint > ' ' && !cell.invisible)
         {
             glyphs.DrawGlyph(canvas, cell, column, row, theme.Background);
         }
