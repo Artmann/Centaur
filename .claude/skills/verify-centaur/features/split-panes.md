@@ -7,7 +7,9 @@ draggable divider, each pane taking focus on click. The tree is persisted per ta
 ## Sub-features
 
 - `split-right`, `split-left`, `split-down`, `split-up` divide the focused pane in the named
-  direction, each new pane starting its own shell.
+  direction, each new pane starting its own shell in the folder the split pane is in now. The
+  start-directory setting (last folder, home, a fixed folder) applies to new tabs, never to a
+  split.
 - `split-focus` moves keyboard focus to whichever pane is clicked.
 - `split-close` removes the focused pane and gives its space back to its sibling.
 - `split-persist` records the pane tree, its orientation and its ratio in the session.
@@ -28,6 +30,8 @@ Preconditions:
 - The active tab holds a single pane.
 - Nothing is selected in the pane - a selection adds a `Copy` row and shifts the menu.
 
+- **Move the first pane.** Give it a folder the start-directory setting would never pick. Run
+  `& $c focus`, then `& $c type -Text "mkdir sub; cd sub"` and `& $c key -Combo enter`, wait ~2s.
 - **Open the pane menu.** Right-click the pane. Run `& $c click -X 400 -Y 300 -Button right`,
   wait ~1s, then `& $c windows`. A second top-level window appears, `164x243`, its origin at the
   click point - that listing, not a screenshot, is the proof the menu opened.
@@ -40,11 +44,12 @@ Preconditions:
 - **Focus the new pane.** Click it. Run `& $c focus -X 900 -Y 400`.
 - **Prove it is a separate shell.** Run
   `& $c type -Text "'split-pane-verified' | Set-Content split.txt"` and
-  `& $c key -Combo enter`, wait ~2s. `<run>/workdir/split.txt` contains `split-pane-verified`,
-  written by a process the first pane never ran.
+  `& $c key -Combo enter`, wait ~2s. `<run>/workdir/sub/split.txt` contains
+  `split-pane-verified`, written by a process the first pane never ran - and in `sub`, which
+  proves the new shell started where the split pane was.
 - **Confirm the persisted tree.** Run `& $c state`. The active tab's `Root` has
   `"IsSplit": true`, `"Orientation": "Horizontal"`, `"Ratio": 0.5`, and both `First` and
-  `Second` are leaves whose `WorkingDirectory` is `<run>\workdir`.
+  `Second` are leaves whose `WorkingDirectory` is `<run>\workdir\sub`.
 - **Close a pane.** Press `Ctrl+W` in the focused pane. Run `& $c key -Combo ctrl+w`, wait ~1s,
   `& $c shot -Name 21-pane-closed`. One pane fills the tab again and the tab is still open.
 - **Proof set.** The `windows` listing with the menu open, `20-split-right.png`,

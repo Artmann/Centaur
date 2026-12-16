@@ -278,6 +278,21 @@ public class PaneTreeTests
         Assert.Equal(@"C:\new", created[1].WorkingDirectory);
     }
 
+    [AvaloniaFact]
+    public void SplitFromPane_starts_the_new_pane_where_the_split_one_is()
+    {
+        // The start-directory setting is for new tabs. A split continues the pane it came
+        // from, so it must not reopen in the last folder or the home folder.
+        var (tree, created) = FakePaneTerminal.BuildTree(@"C:\start");
+        var original = (LeafPane)tree.Root;
+        created[0].ChangeWorkingDirectory(@"C:\repo\src");
+
+        var newLeaf = tree.SplitFromPane(original, SplitDirection.Down);
+
+        Assert.Same(created[1], newLeaf.Terminal);
+        Assert.Equal(@"C:\repo\src", created[1].WorkingDirectory);
+    }
+
     /// <summary>
     /// Builds a tree and splits the root to the right, the setup most of these tests start from.
     /// Returns the original (left) leaf and the new (right) leaf, which is the focused one.

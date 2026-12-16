@@ -33,7 +33,7 @@ sealed class TabPaneFactory
         var terminal = new TerminalControl(services, workingDirectory);
 
         terminal.SplitRequested += direction =>
-            WithLeaf(terminal, (tab, leaf) => tab.Panes.Split(leaf, direction));
+            WithLeaf(terminal, (tab, leaf) => tab.Panes.SplitFromPane(leaf, direction));
         terminal.CloseRequested += () => WithLeaf(terminal, closePane);
         terminal.PtyExited += () => WithLeaf(terminal, closeExitedPane);
 

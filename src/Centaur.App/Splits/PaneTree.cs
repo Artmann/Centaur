@@ -199,6 +199,11 @@ public sealed class PaneTree
         return PaneNodes.Find(root, terminal);
     }
 
+    /// <summary>The split the user asks for: the new pane opens in the folder the split one is
+    /// in now. The start-directory setting is only for new tabs.</summary>
+    public LeafPane SplitFromPane(LeafPane target, SplitDirection direction) =>
+        Split(target, direction, target.Terminal.WorkingDirectory);
+
     public LeafPane Split(
         LeafPane target,
         SplitDirection direction,
