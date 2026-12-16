@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/Artmann/Centaur/compare/Centaur-v1.4.0...Centaur-v1.5.0) (2026-12-16)
+
+
+### Features
+
+* **app:** refresh Centaur's icon with a pastel orange terminal prompt ([dd3d1b7](https://github.com/Artmann/Centaur/commit/dd3d1b737ad1df472c2449df9cd01c38370d8b67))
+
+
+### Bug Fixes
+
+* **rendering:** draw characters outside the BMP whole, and give wide ones two columns ([6c2e185](https://github.com/Artmann/Centaur/commit/6c2e185b65cae2d7f055f87493fa0b2f2066967b))
+* **splits:** start a split pane in the folder of the pane it was split from ([c58f5a3](https://github.com/Artmann/Centaur/commit/c58f5a3874ce4a1b2d2562fa605a91e74928faa6))
+
 ## [1.4.0](https://github.com/Artmann/Centaur/compare/Centaur-v1.3.1...Centaur-v1.4.0) (2026-12-15)
 
 
