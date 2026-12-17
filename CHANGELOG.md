@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.0](https://github.com/Artmann/Centaur/compare/Centaur-v1.5.0...Centaur-v1.6.0) (2026-12-17)
+
+
+### Features
+
+* **shell:** name the PowerShell outside Centaur that holds the history lock ([d09054b](https://github.com/Artmann/Centaur/commit/d09054b3b84a714bc56e0a2cc667c2f6513c72a8))
+
+
+### Performance
+
+* **pty:** host shells in the bundled OpenConsole, so echoes reach the screen in about 1 ms ([3fd6fce](https://github.com/Artmann/Centaur/commit/3fd6fcea306591701d35cf937a36c07708243c77))
+* **rendering:** let an idle pane stop asking for frames ([0098994](https://github.com/Artmann/Centaur/commit/00989942145928b62d54ff9089584c7f1f080c88))
+
 ## [1.5.0](https://github.com/Artmann/Centaur/compare/Centaur-v1.4.0...Centaur-v1.5.0) (2026-12-16)
 
 
