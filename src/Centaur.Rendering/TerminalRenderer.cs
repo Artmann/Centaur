@@ -40,6 +40,13 @@ public class TerminalRenderer : IDisposable
     /// </summary>
     public bool HasBlinkingCells { get; private set; }
 
+    /// <summary>
+    /// Raised on the compositor thread when a frame shows blinking cells after one that had
+    /// none. A pane with nothing changing parks its frame loop, and this wakes it so the blink
+    /// keeps going.
+    /// </summary>
+    public event Action? BlinkingStarted;
+
     /// <summary>True when the cursor itself blinks, which needs the same wall-clock heartbeat
     /// that SGR 5/6 cells do even on a terminal producing no output.</summary>
     public bool CursorBlinks => appearance.CursorBlink;
@@ -87,6 +94,16 @@ public class TerminalRenderer : IDisposable
         decorations = new CellDecorationPainter(font, cellWidth, cellHeight, textYOffset);
     }
 
+    void NoteBlinking(bool hasBlinking)
+    {
+        var started = hasBlinking && !HasBlinkingCells;
+        HasBlinkingCells = hasBlinking;
+        if (started)
+        {
+            BlinkingStarted?.Invoke();
+        }
+    }
+
     /// <summary>Test hook: has font fallback for this codepoint been resolved off-thread yet?</summary>
     internal bool IsFallbackResolved(int c) => glyphs.IsFallbackResolved(c);
 
@@ -116,7 +133,7 @@ public class TerminalRenderer : IDisposable
         clock.Mark();
 
         var collected = glyphs.Collect(buffer, selection, blinkVisible);
-        HasBlinkingCells = collected.hasBlinking;
+        NoteBlinking(collected.hasBlinking);
         clock.Mark();
 
         glyphs.DrawCollected(canvas, collected.count);

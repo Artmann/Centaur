@@ -86,6 +86,54 @@ public class FrameSchedulerTests
     }
 
     [Fact]
+    public void MarkDirty_OnAParkedLoop_AsksForOneFrame()
+    {
+        var scheduler = new FrameScheduler(frequency);
+        scheduler.Tick(timestamp: 0, overlaysSelfUpdating: false);
+        Assert.False(scheduler.KeepTicking(animating: false));
+
+        Assert.True(scheduler.MarkDirty());
+        Assert.False(scheduler.MarkDirty());
+    }
+
+    [Fact]
+    public void MarkDirty_WhileAFrameIsPending_AsksForNothing()
+    {
+        var scheduler = new FrameScheduler(frequency);
+        scheduler.Tick(timestamp: 0, overlaysSelfUpdating: false);
+        Assert.True(scheduler.KeepTicking(animating: true));
+
+        Assert.False(scheduler.MarkDirty());
+        Assert.True(scheduler.Tick(timestamp: 16, overlaysSelfUpdating: false));
+    }
+
+    [Fact]
+    public void MarkDirty_DuringATick_AsksForTheFrameThatDrawsIt()
+    {
+        var scheduler = new FrameScheduler(frequency);
+        Assert.True(scheduler.MarkDirty());
+
+        // The pending frame fires and consumes the flag; output then lands before the
+        // callback decides whether to keep ticking.
+        scheduler.Tick(timestamp: 0, overlaysSelfUpdating: false);
+        Assert.True(scheduler.MarkDirty());
+
+        Assert.False(scheduler.KeepTicking(animating: false));
+        Assert.True(scheduler.Tick(timestamp: 16, overlaysSelfUpdating: false));
+    }
+
+    [Fact]
+    public void Disarm_LetsTheNextMarkAskAgain()
+    {
+        var scheduler = new FrameScheduler(frequency);
+        Assert.True(scheduler.MarkDirty());
+
+        scheduler.Disarm();
+
+        Assert.True(scheduler.MarkDirty());
+    }
+
+    [Fact]
     public void MarkDirty_TakesPrecedenceOverHeartbeat()
     {
         var scheduler = new FrameScheduler(frequency);

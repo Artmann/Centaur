@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Centaur.Rendering;
 
 namespace Centaur.App;
@@ -45,8 +46,8 @@ public sealed class PaneFrameLoop
     public void Start()
     {
         Running = true;
+        scheduler.Disarm();
         MarkDirty();
-        Schedule();
     }
 
     public void Stop()
@@ -54,41 +55,63 @@ public sealed class PaneFrameLoop
         Running = false;
     }
 
-    /// <summary>"Something visible changed; repaint on the next vsync." Safe from any thread.</summary>
+    /// <summary>"Something visible changed; repaint on the next vsync." Safe from any thread.
+    /// An idle pane requests no frames, so the first mark after a quiet spell wakes the loop -
+    /// through the dispatcher when it comes from the PTY read thread.</summary>
     public void MarkDirty()
     {
-        scheduler.MarkDirty();
-    }
-
-    void Schedule()
-    {
-        if (!Running)
+        if (!scheduler.MarkDirty())
         {
             return;
         }
 
-        TopLevel.GetTopLevel(owner)?.RequestAnimationFrame(OnFrame);
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            Schedule();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(Schedule, DispatcherPriority.Render);
+        }
+    }
+
+    void Schedule()
+    {
+        var topLevel = Running ? TopLevel.GetTopLevel(owner) : null;
+        if (topLevel is null)
+        {
+            // No frame will come, so let the next mark (Start re-marks) ask again.
+            scheduler.Disarm();
+            return;
+        }
+
+        topLevel.RequestAnimationFrame(OnFrame);
     }
 
     void OnFrame(TimeSpan timestamp)
     {
         if (!Running)
         {
+            scheduler.Disarm();
             return;
         }
 
         // Advance the blink phase, but only force a repaint when the last frame actually
         // contained blinking cells - an ordinary terminal must still idle at zero frames.
-        if (Blink.Advance(timestamp) && blinkingCellsPresent())
-        {
-            MarkDirty();
-        }
+        var blinking = blinkingCellsPresent();
+        var overlays = overlaysSelfUpdating();
+        var repaint = Blink.Advance(timestamp) && blinking;
 
-        if (scheduler.Tick(Stopwatch.GetTimestamp(), overlaysSelfUpdating()))
+        if (scheduler.Tick(Stopwatch.GetTimestamp(), overlays) || repaint)
         {
             owner.InvalidateVisual();
         }
 
-        Schedule();
+        // Nothing animating: park, and let the next MarkDirty wake the loop. The UI thread
+        // then does no work at all between keystrokes.
+        if (scheduler.KeepTicking(blinking || overlays))
+        {
+            Schedule();
+        }
     }
 }

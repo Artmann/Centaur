@@ -46,6 +46,7 @@ sealed class PaneAppearance : IDisposable
         this.markDirty = markDirty;
         this.reMeasure = reMeasure;
         Renderer = renderer;
+        renderer.BlinkingStarted += markDirty;
 
         flashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         flashTimer.Tick += (_, _) => EndFlash();
@@ -94,6 +95,7 @@ sealed class PaneAppearance : IDisposable
             TerminalAppearance.From(services.Settings),
             services.Profiler
         );
+        Renderer.BlinkingStarted += markDirty;
 
         surface.UseRenderer(Renderer);
         surface.SetTheme(theme);

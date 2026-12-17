@@ -320,6 +320,22 @@ public class TerminalRendererStyleTests
     }
 
     [Fact]
+    public void BlinkingStarted_IsRaisedOnceWhenBlinkAppears()
+    {
+        var (buffer, parser) = NewTerminal();
+        using var renderer = new TerminalRenderer(theme);
+        var raised = 0;
+        renderer.BlinkingStarted += () => raised++;
+
+        Render(buffer, renderer).Dispose();
+        parser.Send(esc + "[5mX");
+        Render(buffer, renderer).Dispose();
+        Render(buffer, renderer).Dispose();
+
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
     public void NoBlinkingCells_IsReportedSoTheTerminalCanIdle()
     {
         var (buffer, parser) = NewTerminal();

@@ -71,6 +71,10 @@
 - Incremental/dirty-region rendering doesn't work with `ICustomDrawOperation.Render()` because unchanged areas won't be redrawn
 - Always do full redraws in custom draw operations
 - Timer-based update coalescing (batching multiple updates into one render) is still useful for reducing flicker from rapid PTY output
+- `PaneFrameLoop` parks when nothing is dirty or animating, so an idle pane asks for no frames.
+  Anything visible must go through `MarkDirty` (safe from any thread; it wakes the loop through
+  the dispatcher). Something that repaints on its own clock has to keep the loop ticking, as
+  blink does through `TerminalRenderer.BlinkingStarted`, or it freezes on its first frame
 - Draw operations run on the compositor thread, after the UI thread may already have disposed
   what they hold. `TerminalRenderer` guards `Render` and `Dispose` with one lock and draws
   nothing once disposed; anything else a draw operation touches needs the same, or closing a
