@@ -144,6 +144,32 @@ public class ConPtyConnectionTests
         await dispose.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>
+    /// Closing a pseudo console in the moments after its shell starts - a pane closed as soon
+    /// as it opened - left both the shell and its console host running for good, on Windows'
+    /// conhost as well as the bundled one. Closing a pane must end the shell it started.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_RightAfterStart_EndsTheShell()
+    {
+        var shells = new List<System.Diagnostics.Process>();
+        for (var i = 0; i < 4; i++)
+        {
+            var options = new PtyOptions(executable: "cmd.exe", columns: 80, rows: 24);
+            var pty = await ConPtyConnection.CreateAsync(options);
+            shells.Add(System.Diagnostics.Process.GetProcessById(pty.ProcessId));
+            await pty.DisposeAsync();
+        }
+
+        foreach (var shell in shells)
+        {
+            using (shell)
+            {
+                Assert.True(shell.WaitForExit(5000), $"shell {shell.Id} outlived its pane");
+            }
+        }
+    }
+
     /// <summary>A typed character's echo is read as soon as the shell writes it, not on the
     /// next tick of a polling loop. The timer tick alone is ~15.6ms, so a median well under it
     /// means nothing is sleeping between the shell's write and our read.</summary>
@@ -281,6 +307,41 @@ public class ConPtyConnectionTests
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
+    }
+
+    /// <summary>
+    /// Windows' own conhost sends a screen update only on its 60 Hz render tick, so every
+    /// redraw - an echoed key, a history recall - reached us about 16 ms late. The OpenConsole
+    /// shipped beside the app sends it as soon as it is written. conpty.dll quietly falls back to
+    /// the system conhost when OpenConsole.exe is not beside it, so the test looks for the
+    /// process itself rather than trusting that the DLL loaded.
+    /// </summary>
+    [Fact]
+    public async Task CreateAsync_HostsTheShellInTheBundledOpenConsole()
+    {
+        var options = new PtyOptions(executable: "cmd.exe", columns: 80, rows: 24);
+        await using var pty = await ConPtyConnection.CreateAsync(options);
+
+        var bundled = Path.Combine(AppContext.BaseDirectory, "OpenConsole.exe");
+        var hosts = System
+            .Diagnostics.Process.GetProcessesByName("OpenConsole")
+            .Where(p => string.Equals(ImagePath(p), bundled, StringComparison.OrdinalIgnoreCase));
+
+        Assert.True(pty.UsesBundledConsoleHost);
+        Assert.NotEmpty(hosts);
+    }
+
+    static string? ImagePath(System.Diagnostics.Process process)
+    {
+        try
+        {
+            return process.MainModule?.FileName;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Another user's or an elevated OpenConsole; not ours either way.
+            return null;
+        }
     }
 
     static int CurrentHandleCount()

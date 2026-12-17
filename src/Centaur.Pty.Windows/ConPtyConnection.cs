@@ -37,6 +37,10 @@ public class ConPtyConnection : IPtyConnection
     public PipeWriter Input => inputPipe.Writer;
     public int ProcessId => console?.ProcessId ?? 0;
 
+    /// <summary>True when the shell runs in the OpenConsole shipped with the app rather than
+    /// Windows' own conhost, whose 60 Hz render tick delays every screen update.</summary>
+    public bool UsesBundledConsoleHost => console?.UsesBundledHost ?? false;
+
     ConPtyConnection() { }
 
     public static async Task<ConPtyConnection> CreateAsync(PtyOptions options)

@@ -180,8 +180,16 @@ The codebase uses an **ExtensionHost** (`Centaur.Core.Hosting`) to manage compon
 - Read them with `tools/metrics-report.ps1 [-Hours 24] [-Name centaur.input]`, or watch live
   with `dotnet-counters monitor -n Centaur --counters Centaur`
 - `centaur.input.echo` is key-to-first-output per pane, tagged by key kind (`InputLatency`).
-  A typed character sits at about one conhost frame, ~16 ms; that tick is conhost's renderer,
-  not our output pump - a blocking read in place of the 10 ms poll measured no faster
+  Shells run in the OpenConsole shipped beside the app (`ConsoleHost`, from the
+  `Microsoft.Windows.Console.ConPTY` package), which sends a redraw about 1 ms after the shell
+  writes it. Windows' own conhost holds every redraw for its 60 Hz render tick, ~16 ms. Set
+  `CENTAUR_CONPTY=inbox` to compare; a missing bundled file falls back to conhost with a toast
+- conpty.dll quietly starts the system conhost when `OpenConsole.exe` is not beside it, so
+  `ConsoleHost` checks both files itself rather than trusting that the DLL loaded
+- A pseudo console closed while its shell is still starting leaves the shell and its host
+  running for good, on either host. `PseudoConsole.Dispose` terminates the shell it started,
+  and a stray one also keeps `dotnet test` from exiting, since it inherited the test host's
+  output
 - PSReadLine 2.0 (Windows PowerShell's) can keep the history file's mutex for good after
   finding it abandoned, and every other shell then waits a second on each Up. The integration
   prompt releases it (`__centaurFreeHistory`); `ShellIntegrationTests` cover both ways it gets

@@ -9,4 +9,32 @@
   <ItemGroup>
     <ProjectReference Include="..\Centaur.Core\Centaur.Core.csproj" />
   </ItemGroup>
+
+  <!-- The console host shells run in (see ConsoleHost). The package's own assets are left out:
+       they place conpty.dll under runtimes\ and OpenConsole.exe in a per-architecture folder,
+       and only for builds that name a platform, while conpty.dll looks for OpenConsole.exe
+       beside itself and silently uses the slow system conhost when it is not there. Releases
+       are win-x64, so the x64 pair goes next to the app, in every project that references this. -->
+  <ItemGroup>
+    <PackageReference
+      Include="Microsoft.Windows.Console.ConPTY"
+      Version="1.25.261109001"
+      ExcludeAssets="all"
+      GeneratePathProperty="true"
+    />
+    <None
+      Include="$(PkgMicrosoft_Windows_Console_ConPTY)\runtimes\win-x64\native\conpty.dll"
+      Link="conpty.dll"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+      Visible="false"
+    />
+    <None
+      Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\x64\OpenConsole.exe"
+      Link="OpenConsole.exe"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+      Visible="false"
+    />
+  </ItemGroup>
 </Project>

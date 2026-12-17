@@ -105,6 +105,7 @@ public sealed class ShellChannel
             );
 
             session = await SpawnAsync(options);
+            WarnIfBundledHostUnavailable();
         }
         catch (Exception ex)
         {
@@ -125,6 +126,21 @@ public sealed class ShellChannel
                 options,
                 onOutput,
                 () => Dispatcher.UIThread.Post(() => Exited?.Invoke())
+            );
+        }
+    }
+
+    void WarnIfBundledHostUnavailable()
+    {
+        var problem = BundledHostFallback.TakeUnreported();
+        if (problem != null)
+        {
+            notifications.Show(
+                "Shell",
+                $"Centaur could not use its bundled console host ({problem}), so typing and "
+                    + "history recall reach the screen about 16 ms later. Reinstalling Centaur "
+                    + "restores it.",
+                NotificationSeverity.Warning
             );
         }
     }

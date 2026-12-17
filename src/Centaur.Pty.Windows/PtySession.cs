@@ -53,6 +53,8 @@ public sealed class PtySession : IAsyncDisposable
 
     public int ProcessId => connection.ProcessId;
 
+    public bool UsesBundledConsoleHost => connection.UsesBundledConsoleHost;
+
     public void Resize(int columns, int rows) => connection.Resize(columns, rows);
 
     /// <summary>Writes to the child's stdin, waiting for any write already in flight.</summary>

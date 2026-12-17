@@ -94,6 +94,23 @@ static class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern void ClosePseudoConsole(IntPtr hPC);
 
+    // The same three calls, served by the conpty.dll shipped beside the app, which hosts the
+    // shell in the OpenConsole.exe next to it instead of the system's conhost.
+    [DllImport("conpty.dll")]
+    public static extern int ConptyCreatePseudoConsole(
+        COORD size,
+        IntPtr hInput,
+        IntPtr hOutput,
+        int dwFlags,
+        out IntPtr phPC
+    );
+
+    [DllImport("conpty.dll")]
+    public static extern int ConptyResizePseudoConsole(IntPtr hPC, COORD size);
+
+    [DllImport("conpty.dll")]
+    public static extern void ConptyClosePseudoConsole(IntPtr hPC);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool InitializeProcThreadAttributeList(
         IntPtr lpAttributeList,
@@ -132,6 +149,10 @@ static class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern int WaitForSingleObject(IntPtr hHandle, int dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool TerminateProcess(SafeHandle hProcess, uint uExitCode);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool ReadFile(

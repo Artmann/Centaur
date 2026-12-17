@@ -12,17 +12,18 @@ namespace Centaur.Pty.Windows;
 /// </summary>
 sealed class PseudoConsole : IDisposable
 {
-    IntPtr handle;
+    HostedConsole console;
 
     PseudoConsole(
-        IntPtr handle,
+        HostedConsole console,
         SafeFileHandle shellInput,
         SafeFileHandle shellOutput,
         SafeFileHandle processHandle,
         int processId
     )
     {
-        this.handle = handle;
+        this.console = console;
+        UsesBundledHost = console.Host.IsBundled;
         ShellInput = shellInput;
         ShellOutput = shellOutput;
         ProcessHandle = processHandle;
@@ -36,6 +37,10 @@ sealed class PseudoConsole : IDisposable
     public SafeFileHandle ShellOutput { get; }
 
     public SafeFileHandle ProcessHandle { get; }
+
+    /// <summary>True when the shell runs in the OpenConsole shipped with the app rather than
+    /// Windows' own conhost. See <see cref="ConsoleHost"/>.</summary>
+    public bool UsesBundledHost { get; }
     public int ProcessId { get; }
 
     public static PseudoConsole Start(PtyOptions options)
@@ -44,22 +49,19 @@ sealed class PseudoConsole : IDisposable
         var childOutput = IntPtr.Zero;
         SafeFileHandle? shellInput = null;
         SafeFileHandle? shellOutput = null;
-        var console = IntPtr.Zero;
+        HostedConsole console = default;
 
         try
         {
             CreatePipe(childReads: true, out childInput, out shellInput);
             CreatePipe(childReads: false, out childOutput, out shellOutput);
             console = CreateConsole(childInput, childOutput, options);
-            var processHandle = StartProcess(console, options, out var processId);
+            var processHandle = StartProcess(console.Handle, options, out var processId);
             return new PseudoConsole(console, shellInput, shellOutput, processHandle, processId);
         }
         catch
         {
-            if (console != IntPtr.Zero)
-            {
-                NativeMethods.ClosePseudoConsole(console);
-            }
+            console.Close();
             shellInput?.Dispose();
             shellOutput?.Dispose();
             throw;
@@ -95,21 +97,21 @@ sealed class PseudoConsole : IDisposable
         ourEnd = new SafeFileHandle(ours, true);
     }
 
-    static IntPtr CreateConsole(IntPtr childInput, IntPtr childOutput, PtyOptions options)
+    static HostedConsole CreateConsole(IntPtr childInput, IntPtr childOutput, PtyOptions options)
     {
         var size = new COORD { X = (short)options.columns, Y = (short)options.rows };
-        var result = NativeMethods.CreatePseudoConsole(
+        var result = ConsoleHost.Create(
             size,
             childInput,
             childOutput,
-            0,
-            out var console
+            out var console,
+            out var host
         );
         if (result != 0)
         {
             throw new InvalidOperationException($"CreatePseudoConsole failed: 0x{result:X8}");
         }
-        return console;
+        return new HostedConsole(console, host);
     }
 
     static SafeFileHandle StartProcess(IntPtr console, PtyOptions options, out int processId)
@@ -237,13 +239,13 @@ sealed class PseudoConsole : IDisposable
 
     public void Resize(int columns, int rows)
     {
-        if (handle == IntPtr.Zero)
+        if (!console.IsOpen)
         {
             return;
         }
 
         var size = new COORD { X = (short)columns, Y = (short)rows };
-        var result = NativeMethods.ResizePseudoConsole(handle, size);
+        var result = console.Resize(size);
         if (result != 0)
         {
             throw new InvalidOperationException($"ResizePseudoConsole failed: 0x{result:X8}");
@@ -252,10 +254,16 @@ sealed class PseudoConsole : IDisposable
 
     public void Dispose()
     {
-        if (handle != IntPtr.Zero)
+        if (console.IsOpen)
         {
-            NativeMethods.ClosePseudoConsole(handle);
-            handle = IntPtr.Zero;
+            console.Close();
+            console = default;
+
+            // Closing the console normally ends its shell, but a console closed while the
+            // shell is still starting up leaves both running for good. Ending the shell
+            // ourselves also lets its console host exit. On a shell that has already exited
+            // this does nothing.
+            NativeMethods.TerminateProcess(ProcessHandle, 1);
         }
 
         ShellInput.Dispose();
