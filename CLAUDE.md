@@ -194,6 +194,10 @@ The codebase uses an **ExtensionHost** (`Centaur.Core.Hosting`) to manage compon
   finding it abandoned, and every other shell then waits a second on each Up. The integration
   prompt releases it (`__centaurFreeHistory`); `ShellIntegrationTests` cover both ways it gets
   stuck
+- A PowerShell outside Centaur can hold that mutex too, and nothing Centaur sends reaches it.
+  When Up or Down takes 900 ms or more, `HistoryLockAdvisor` asks `HistoryLockProbe` who owns
+  every `PSReadLineHistoryFile_*` mutex in the session and toasts the first holder that is not
+  one of Centaur's own shells, once per PID
 
 ## Error Handling
 

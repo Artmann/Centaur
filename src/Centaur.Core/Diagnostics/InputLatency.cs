@@ -28,6 +28,10 @@ public sealed class InputLatency(
 
     readonly record struct Pending(long Since, string Key);
 
+    /// <summary>Raised with the key's kind and how long the shell took to answer it, on the
+    /// thread that delivered the answer - the pty read thread.</summary>
+    public event Action<string, TimeSpan>? Answered;
+
     public void KeySent(string key)
     {
         var now = time.GetTimestamp();
@@ -61,6 +65,7 @@ public sealed class InputLatency(
         }
 
         Record(echo, answered, now);
+        Answered?.Invoke(answered.Key, time.GetElapsedTime(answered.Since, now));
     }
 
     public void FrameRendered()

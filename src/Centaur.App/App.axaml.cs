@@ -93,6 +93,9 @@ public partial class App : Application
                 Settings = sp.GetRequiredService<Settings>(),
                 Profiler = sp.GetRequiredService<RenderProfiler>(),
                 FpsOverlay = sp.GetRequiredService<FpsOverlayExtension>(),
+                HistoryLocks = HistoryLockWarnings.Create(
+                    sp.GetRequiredService<INotificationService>()
+                ),
             };
 
             // Subscribed here, before the window and the panes exist, so the cached theme is

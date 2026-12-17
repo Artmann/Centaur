@@ -23,6 +23,11 @@ public sealed class TerminalServices
     public required RenderProfiler Profiler { get; init; }
     public required FpsOverlayExtension FpsOverlay { get; init; }
 
+    /// <summary>Told how long each key took, to name a stranger holding PowerShell's history
+    /// lock when Up is slow. One for the app, so a holder is named once whichever pane met it.
+    /// Absent in tests.</summary>
+    public HistoryLockAdvisor? HistoryLocks { get; init; }
+
     /// <summary>The theme every pane renders with, taken from <see cref="Settings.ThemeId"/>.
     /// Resolved on first use, because the theme provider is registered while the host
     /// activates.</summary>

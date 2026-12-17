@@ -135,6 +135,34 @@ public class InputLatencyTests : IDisposable
         Assert.Equal("text", echo.Tags["key"]);
     }
 
+    [Fact]
+    public void Answered_ReportsTheKeyAndHowLongItsAnswerTook()
+    {
+        var answers = new List<(string Key, TimeSpan Took)>();
+        latency.Answered += (key, took) => answers.Add((key, took));
+
+        latency.KeySent("up");
+        clock.Advance(1004);
+        latency.OutputArrived();
+
+        var answer = Assert.Single(answers);
+        Assert.Equal("up", answer.Key);
+        Assert.Equal(1004, answer.Took.TotalMilliseconds, 3);
+    }
+
+    [Fact]
+    public void Answered_IsNotRaisedForAKeyThatWasGivenUpOn()
+    {
+        var answers = 0;
+        latency.Answered += (_, _) => answers++;
+
+        latency.KeySent("up");
+        clock.Advance(InputLatency.GiveUpAfter.TotalMilliseconds + 1);
+        latency.OutputArrived();
+
+        Assert.Equal(0, answers);
+    }
+
     sealed class ManualClock : TimeProvider
     {
         long ticks;

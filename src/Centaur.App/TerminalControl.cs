@@ -69,6 +69,7 @@ public class TerminalControl : Control, IPaneTerminal
             InvalidateArrange
         );
         shell = CreateShell(settings, initialWorkingDirectory);
+        services.HistoryLocks?.Watch(shell.Latency, notifications);
 
         suggestions = new InlineSuggestions(
             new SuggestionState(),

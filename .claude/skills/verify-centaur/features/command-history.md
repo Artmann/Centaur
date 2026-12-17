@@ -201,5 +201,8 @@ Preconditions:
 - Multi-line commands are never recorded, imported or suggested: accepting one would send each
   line to the shell as its own Enter. A PSReadLine entry joined with backticks is skipped on
   import, which is correct.
+- A `Shell history` warning toast naming a PowerShell process and PID means `Up` or `Down` took
+  900 ms or more because that process, outside Centaur, holds PSReadLine's history lock. It is
+  the user's own shell, not the run's: report it, never stop it. It shows once per PID per run.
 - The run's history file starts empty. A recipe that assumes the user's history is present is
   testing the wrong file and its isolation has failed - check `& $c doctor`.
