@@ -10,6 +10,8 @@ from typing, and an image on the clipboard is written to a file whose path is pa
 - `clip-copy` copies the selection on `Ctrl+C`.
 - `clip-paste` inserts clipboard text on `Ctrl+V` and on `Shift+Insert`.
 - `clip-bracketed` wraps a paste in bracketed-paste markers when the program asked for them.
+- `clip-line-editor` hands a single-line paste at an integrated PowerShell prompt to PSReadLine's
+  own Ctrl+V, so the line appears in one redraw instead of typing itself out.
 - `clip-image` writes a clipboard image to a file and pastes that path.
 - `clip-menu` offers Copy, Paste and Paste Image as File on the pane context menu.
 
@@ -70,5 +72,10 @@ Preconditions:
   character, so assert on the copied text rather than on an exact substring index.
 - Bracketed paste is only wrapped when the running program has enabled it. Under a plain prompt
   the markers are absent and their absence is correct.
+- At an integrated prompt a single-line paste is read off the clipboard by the shell, not sent by
+  Centaur. Restoring the user's clipboard straight after the key can paste the restored text
+  instead; wait for the pasted line to appear first.
+- That needs Ctrl+V bound to PSReadLine's `Paste` and no Ctrl chord sent since the prompt.
+  Otherwise, and while any program is running, the text is typed in as before.
 - A pasted multi-line string executes every line. Keep pastes to a single line unless the recipe
   is specifically about multi-line paste.

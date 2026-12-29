@@ -250,6 +250,38 @@ public class ShellIntegrationTests : TempDirectory
         Assert.Contains("code=3", shell.ScreenText(), StringComparison.Ordinal);
     }
 
+    /// <summary>Centaur leaves a paste to PSReadLine only while the shell says Ctrl+V does that,
+    /// asked at every prompt because a session can rebind it at any time.</summary>
+    [PowerShellFact]
+    public async Task Integration_OffersPaste_OnlyWhileCtrlVPastes()
+    {
+        await using var shell = await IntegratedShell.StartAsync(TempDir, ShellIntegration.Script);
+        await shell.WaitFor(r => r.Count(x => x == "B") == 1);
+
+        await shell.Write("Remove-PSReadLineKeyHandler -Chord Ctrl+v\r");
+        await shell.WaitFor(r => r.Count(x => x == "B") == 2);
+        await shell.Write("Set-PSReadLineKeyHandler -Chord Ctrl+v -Function Paste\r");
+        await shell.WaitFor(r => r.Count(x => x == "B") == 3);
+
+        Assert.Equal([true, false, true], shell.PromptPasteOffers);
+    }
+
+    /// <summary>The second line is typed ahead: it runs after a prompt mark no Enter follows, so
+    /// only the shell can say the prompt is over.</summary>
+    [PowerShellFact]
+    public async Task Integration_ReportsWhenEachCommandStarts()
+    {
+        await using var shell = await IntegratedShell.StartAsync(TempDir, ShellIntegration.Script);
+        await shell.WaitFor(r => r.Count(x => x == "B") == 1);
+
+        await shell.Write("echo one\recho two\r");
+        await shell.WaitFor(r => r.Count(x => x == "B") == 3);
+
+        var marks = shell.Reports.Where(x => x is "B" or "C");
+        Assert.Equal(["B", "C", "B", "C", "B"], marks);
+        Assert.Contains("two", shell.ScreenText(), StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// PSReadLine 2.0, the one Windows PowerShell ships, keeps the history file's mutex for
     /// good when it finds it abandoned: it takes ownership, retries, and releases only once.
@@ -363,7 +395,7 @@ public class ShellIntegrationTests : TempDirectory
     /// <summary>
     /// A real Windows PowerShell under ConPTY, started with the integration script and its
     /// output fed through a <see cref="VtParser"/>. Reports collects the shell-integration events
-    /// in order: "7:path", "E:command" and "B". Disposing kills only the process it started.
+    /// in order: "7:path", "E:command", "B" and "C". Disposing kills only the process it started.
     /// </summary>
     sealed class IntegratedShell : IAsyncDisposable
     {
@@ -378,6 +410,7 @@ public class ShellIntegrationTests : TempDirectory
         readonly List<string> reports = [];
         readonly List<string> promptLines = [];
         readonly List<int?> promptExitCodes = [];
+        readonly List<bool> promptPasteOffers = [];
         readonly StringBuilder raw = new();
         readonly Task pump;
         readonly CancellationTokenSource stop = new();
@@ -391,8 +424,10 @@ public class ShellIntegrationTests : TempDirectory
             parser.Reports.Respond += bytes => _ = Write(bytes);
             parser.Osc.WorkingDirectoryReported += path => reports.Add("7:" + path);
             parser.Osc.CommandReported += command => reports.Add("E:" + command);
+            parser.Osc.CommandStarted += () => reports.Add("C");
             parser.Osc.PromptEnded += () =>
             {
+                promptPasteOffers.Add(parser.Osc.PromptOffersPaste);
                 promptLines.Add(RowText(buffer.cursorY));
                 promptExitCodes.Add(parser.Osc.LastExitCode);
                 reports.Add("B");
@@ -445,6 +480,18 @@ public class ShellIntegrationTests : TempDirectory
                 lock (parser)
                 {
                     return [.. promptExitCodes];
+                }
+            }
+        }
+
+        /// <summary>Whether each prompt offered to take pastes itself, in order.</summary>
+        public List<bool> PromptPasteOffers
+        {
+            get
+            {
+                lock (parser)
+                {
+                    return [.. promptPasteOffers];
                 }
             }
         }

@@ -61,6 +61,13 @@ public sealed class OscHandler
     /// <summary>Fired for OSC 133;B, the point where the prompt ends and the user types.</summary>
     public event Action? PromptEnded;
 
+    /// <summary>Fired for OSC 133;C, where the shell has read a line and stops listening.</summary>
+    public event Action? CommandStarted;
+
+    /// <summary>Whether the latest prompt carried <c>paste=1</c> on its 133;B: the integration
+    /// script's word that Ctrl+V makes the line editor paste the clipboard itself.</summary>
+    public bool PromptOffersPaste { get; private set; }
+
     /// <summary>Fired for OSC 633;E with the command line the shell is about to run, unescaped.</summary>
     public event Action<string>? CommandReported;
 
@@ -286,7 +293,7 @@ public sealed class OscHandler
         ClipboardChanged?.Invoke(new ClipboardRequest(selection, data));
     }
 
-    /// <summary>OSC 133: "A", "B", "C", or "D[;exitcode]".</summary>
+    /// <summary>OSC 133: "A", "B[;paste=1]", "C", or "D[;exitcode]".</summary>
     void HandleSemanticPrompt(string rest, ScreenBuffer buffer)
     {
         switch (rest.Length > 0 ? rest[0] : '\0')
@@ -296,10 +303,12 @@ public sealed class OscHandler
                 break;
             case 'B':
                 buffer.Marks[buffer.cursorY] = PromptMark.Command;
+                PromptOffersPaste = rest == "B;paste=1";
                 PromptEnded?.Invoke();
                 break;
             case 'C':
                 buffer.Marks[buffer.cursorY] = PromptMark.Output;
+                CommandStarted?.Invoke();
                 break;
             case 'D':
                 var semi = rest.IndexOf(';');

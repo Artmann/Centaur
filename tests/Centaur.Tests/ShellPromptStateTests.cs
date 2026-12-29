@@ -12,6 +12,7 @@ namespace Centaur.Tests;
 public class ShellPromptStateTests
 {
     const string promptEnd = "\x1b]133;B\a";
+    const string pastingPromptEnd = "\x1b]133;B;paste=1\a";
 
     readonly VtParser parser;
     readonly ShellPromptState prompt;
@@ -71,5 +72,64 @@ public class ShellPromptStateTests
         Output("\x1b[?1049l");
 
         Assert.True(prompt.AtPrompt);
+    }
+
+    /// <summary>Type-ahead and multi-line pastes start commands after the prompt mark, with no
+    /// Enter for the pane to see. The shell's own mark covers them.</summary>
+    [Fact]
+    public void CommandStarted_NotAtPrompt()
+    {
+        Output(@"PS C:\Code> " + pastingPromptEnd);
+
+        Output("\x1b]133;C\a");
+
+        Assert.False(prompt.AtPrompt);
+        Assert.False(prompt.CanPasteLine("dotnet build"));
+    }
+
+    [Fact]
+    public void PromptOfferingPaste_TakesASingleLine()
+    {
+        Output(@"PS C:\Code> " + pastingPromptEnd);
+
+        Assert.True(prompt.CanPasteLine("dotnet build"));
+    }
+
+    [Fact]
+    public void PromptNotOfferingPaste_TakesNothing()
+    {
+        Output(@"PS C:\Code> " + pastingPromptEnd);
+        Output("\r\n" + @"PS C:\Code> " + promptEnd);
+
+        Assert.False(prompt.CanPasteLine("dotnet build"));
+    }
+
+    /// <summary>A pasted line break runs the line, which the editor's own paste would not do.</summary>
+    [Theory]
+    [InlineData("dotnet build\r\n")]
+    [InlineData("cd src\ndotnet build")]
+    [InlineData("cd src\rdotnet build")]
+    public void MultipleLines_AreNotLeftToTheLineEditor(string text)
+    {
+        Output(@"PS C:\Code> " + pastingPromptEnd);
+
+        Assert.False(prompt.CanPasteLine(text));
+    }
+
+    /// <summary>A chord may have a key handler that hands the keyboard to a program without the
+    /// line ending - fzf's history search - so it ends the certainty until the next prompt.</summary>
+    [Fact]
+    public void AfterAChord_NothingIsLeftToTheLineEditorUntilNextPrompt()
+    {
+        Output(@"PS C:\Code> " + pastingPromptEnd);
+
+        prompt.NoteChordSent();
+
+        Assert.True(prompt.AtPrompt);
+        Assert.False(prompt.CanPasteLine("dotnet build"));
+
+        Output("\r\n" + @"PS C:\Code> " + pastingPromptEnd);
+
+        Assert.True(prompt.CanPasteLine("dotnet build"));
     }
 }

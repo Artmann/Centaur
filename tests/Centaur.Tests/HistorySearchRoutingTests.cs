@@ -122,6 +122,19 @@ public class HistorySearchRoutingTests : TempDirectory
         Assert.Equal(ctrlR, Sent());
     }
 
+    /// <summary>Ctrl+T and friends may start fzf from inside the line editor, and a paste left to
+    /// the editor would be lost on it.</summary>
+    [Fact]
+    public void ChordSentToTheShell_EndsItsPasteOffer()
+    {
+        Output(@"PS C:\Code> " + "\x1b]133;B;paste=1\a");
+        Assert.True(input.Prompt.CanPasteLine("dotnet build"));
+
+        Press(Key.T, KeyModifiers.Control);
+
+        Assert.False(input.Prompt.CanPasteLine("dotnet build"));
+    }
+
     [Fact]
     public void CtrlShiftR_WhileACommandRuns_OpensSearch()
     {

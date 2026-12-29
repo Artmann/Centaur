@@ -37,22 +37,22 @@ public sealed class TerminalClipboard
     readonly Visual owner;
     readonly TerminalSurface surface;
     readonly ShellChannel shell;
+    readonly ShellPromptState prompt;
     readonly INotificationService notifications;
-    readonly Action markDirty;
 
     public TerminalClipboard(
         Visual owner,
         TerminalSurface surface,
         ShellChannel shell,
-        INotificationService notifications,
-        Action markDirty
+        ShellPromptState prompt,
+        INotificationService notifications
     )
     {
         this.owner = owner;
         this.surface = surface;
         this.shell = shell;
+        this.prompt = prompt;
         this.notifications = notifications;
-        this.markDirty = markDirty;
     }
 
     /// <summary>Where pasted images are dropped so the shell has a path to name.</summary>
@@ -81,8 +81,7 @@ public sealed class TerminalClipboard
             await clipboard.SetTextAsync(text);
         }
 
-        surface.Selection.Clear();
-        markDirty();
+        surface.ClearSelection();
     }
 
     /// <summary>
@@ -108,12 +107,23 @@ public sealed class TerminalClipboard
     /// Which of the three things a paste turns into, given what the clipboard is holding and
     /// what is running on the other end. Text wins whenever it is there, because a clipboard
     /// carrying both is nearly always text with a rendering of it attached.
+    ///
+    /// Text is typed in, unless the shell's line editor will read it off the clipboard itself.
+    /// PSReadLine takes typed text key by key and redraws the whole line for each of the last
+    /// ones, so on a busy machine a long command visibly types itself out; its own paste is a
+    /// single edit and a single redraw.
     /// </summary>
-    public static PasteRoute Route(bool hasText, bool hasImage, bool alternateScreen, bool asFile)
+    public static PasteRoute Route(
+        bool hasText,
+        bool hasImage,
+        bool alternateScreen,
+        bool asFile,
+        bool lineEditorPastes
+    )
     {
         if (hasText && !asFile)
         {
-            return PasteRoute.Text;
+            return lineEditorPastes ? PasteRoute.ClipboardKey : PasteRoute.Text;
         }
 
         if (!hasImage)
@@ -137,21 +147,14 @@ public sealed class TerminalClipboard
             var hasText = !string.IsNullOrEmpty(text);
             var image = hasText ? null : await ClipboardImage.ReadAsync(clipboard);
 
-            switch (Route(hasText, image != null, surface.Parser.IsAlternateScreen, asFile))
-            {
-                case PasteRoute.Text:
-                    SendText(text!);
-                    break;
-                case PasteRoute.ClipboardKey:
-                    shell.Send([0x16]);
-                    break;
-                case PasteRoute.ImageFile:
-                    SendImagePath(image!);
-                    break;
-                default:
-                    // Nothing pasteable on the clipboard is not worth interrupting for.
-                    break;
-            }
+            var route = Route(
+                hasText,
+                image != null,
+                surface.Parser.IsAlternateScreen,
+                asFile,
+                hasText && prompt.CanPasteLine(text!)
+            );
+            Deliver(route, text, image);
         }
         catch (Exception ex)
         {
@@ -160,6 +163,25 @@ public sealed class TerminalClipboard
                 $"The clipboard could not be read: {ex.Message}",
                 NotificationSeverity.Error
             );
+        }
+    }
+
+    void Deliver(PasteRoute route, string? text, byte[]? image)
+    {
+        switch (route)
+        {
+            case PasteRoute.Text:
+                SendText(text!);
+                break;
+            case PasteRoute.ClipboardKey:
+                shell.Send([0x16]);
+                break;
+            case PasteRoute.ImageFile:
+                SendImagePath(image!);
+                break;
+            default:
+                // Nothing pasteable on the clipboard is not worth interrupting for.
+                break;
         }
     }
 

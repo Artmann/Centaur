@@ -125,6 +125,13 @@ public sealed class TerminalSurface
         markDirty();
     }
 
+    /// <summary>Drops the selection and takes its highlight off the screen.</summary>
+    public void ClearSelection()
+    {
+        Selection.Clear();
+        markDirty();
+    }
+
     /// <summary>Scrolls by wheel notches, three lines each.</summary>
     public bool ScrollByWheel(int delta) => Scroll(up: delta > 0, Math.Max(1, Math.Abs(delta) * 3));
 
@@ -153,8 +160,7 @@ public sealed class TerminalSurface
             }
         }
 
-        Selection.Clear();
-        markDirty();
+        ClearSelection();
         return true;
     }
 

@@ -11,6 +11,16 @@ try {
         Set-PSReadLineOption -PredictionSource None
     }
 } catch {}
+# Marks the moment the line editor stops reading, which the terminal cannot see for a line
+# typed ahead of its prompt. The original goes first: it reads $? before anything resets it.
+$global:__centaurRead = $function:PSConsoleHostReadLine
+if ($global:__centaurRead) {
+    function global:PSConsoleHostReadLine {
+        $l = & $global:__centaurRead
+        [Console]::Write("$([char]27)]133;C$([char]7)")
+        $l
+    }
+}
 # PSReadLine 2.0, Windows PowerShell's, keeps the history file's mutex for good once it finds
 # it abandoned, and every other shell then waits a second on each Up. PSReadLine never holds
 # it across a prompt, so the prompt releases whatever this thread owns, abandoned included.
@@ -67,6 +77,15 @@ function global:prompt {
             $s += "$e]7;file://$n/$u$b"
         }
     } catch {}
+    # Offers to take pastes as one edit while Ctrl+V does that. Only with the wrapper above still
+    # in place (reloading PSReadLine drops it), since the terminal relies on its mark.
+    $v = ''
+    try {
+        if ("$function:PSConsoleHostReadLine" -match '__centaurRead') {
+            $k = @(Get-PSReadLineKeyHandler | Where-Object { $_.Key -eq 'Ctrl+v' })
+            if ($k -and !($k.Function -ne 'Paste')) { $v = ';paste=1' }
+        }
+    } catch {}
     $global:LASTEXITCODE = $code
     try {
         # Leaves $? false for a prompt that colours itself by it.
@@ -74,5 +93,5 @@ function global:prompt {
         $r = & $global:__centaurPrompt
     } catch { $r = "PS $PWD> " }
     $global:LASTEXITCODE = $code
-    "$s$e]133;A$b$r$e]133;B$b"
+    "$s$e]133;A$b$r$e]133;B$v$b"
 }

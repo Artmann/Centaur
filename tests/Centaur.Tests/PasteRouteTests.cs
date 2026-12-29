@@ -18,10 +18,42 @@ public class PasteRouteTests
             hasText: true,
             hasImage: true,
             alternateScreen: true,
-            asFile: false
+            asFile: false,
+            lineEditorPastes: false
         );
 
         Assert.Equal(PasteRoute.Text, route);
+    }
+
+    /// <summary>Typed in, PSReadLine redraws the line once for each of the last characters. Its
+    /// own paste is a single edit, so it is asked for that whenever it is sure to answer.</summary>
+    [Fact]
+    public void Text_WhenTheLineEditorPastes_IsLeftToTheLineEditor()
+    {
+        var route = TerminalClipboard.Route(
+            hasText: true,
+            hasImage: false,
+            alternateScreen: false,
+            asFile: false,
+            lineEditorPastes: true
+        );
+
+        Assert.Equal(PasteRoute.ClipboardKey, route);
+    }
+
+    /// <summary>The line editor's paste reads text only, so an image still becomes a path.</summary>
+    [Fact]
+    public void Image_WhenTheLineEditorPastes_IsStillWrittenOutAsAFile()
+    {
+        var route = TerminalClipboard.Route(
+            hasText: false,
+            hasImage: true,
+            alternateScreen: false,
+            asFile: false,
+            lineEditorPastes: true
+        );
+
+        Assert.Equal(PasteRoute.ImageFile, route);
     }
 
     [Fact]
@@ -31,7 +63,8 @@ public class PasteRouteTests
             hasText: false,
             hasImage: true,
             alternateScreen: true,
-            asFile: false
+            asFile: false,
+            lineEditorPastes: false
         );
 
         Assert.Equal(PasteRoute.ClipboardKey, route);
@@ -44,7 +77,8 @@ public class PasteRouteTests
             hasText: false,
             hasImage: true,
             alternateScreen: false,
-            asFile: false
+            asFile: false,
+            lineEditorPastes: false
         );
 
         Assert.Equal(PasteRoute.ImageFile, route);
@@ -57,7 +91,8 @@ public class PasteRouteTests
             hasText: false,
             hasImage: true,
             alternateScreen: true,
-            asFile: true
+            asFile: true,
+            lineEditorPastes: false
         );
 
         Assert.Equal(PasteRoute.ImageFile, route);
@@ -70,7 +105,8 @@ public class PasteRouteTests
             hasText: false,
             hasImage: false,
             alternateScreen: false,
-            asFile: false
+            asFile: false,
+            lineEditorPastes: false
         );
 
         Assert.Equal(PasteRoute.Nothing, route);
@@ -83,7 +119,8 @@ public class PasteRouteTests
             hasText: true,
             hasImage: false,
             alternateScreen: false,
-            asFile: true
+            asFile: true,
+            lineEditorPastes: false
         );
 
         Assert.Equal(PasteRoute.Nothing, route);

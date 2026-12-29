@@ -81,7 +81,7 @@ public class TerminalControl : Control, IPaneTerminal
         surface.Parser.Osc.PromptEnded += suggestions.NotePromptEnded;
         input = new TerminalInput(shell, suggestions, host.Events, surface.Parser);
         mouse = new TerminalMouse(surface, shell);
-        clipboard = new TerminalClipboard(this, surface, shell, notifications, frames.MarkDirty);
+        clipboard = new TerminalClipboard(this, surface, shell, input.Prompt, notifications);
         overlays = new TerminalOverlays(this, services, input.RunCommand);
         shortcuts = BuildShortcuts();
 

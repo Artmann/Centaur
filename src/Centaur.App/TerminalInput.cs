@@ -23,7 +23,6 @@ public sealed class TerminalInput
     // whenever a full-screen program starts or exits, so it is read per keystroke.
     readonly VtParser parser;
 
-    // Whether the shell is at its own prompt: it decides who gets Ctrl+R.
     readonly ShellPromptState prompt;
 
     public TerminalInput(
@@ -39,6 +38,10 @@ public sealed class TerminalInput
         this.parser = parser;
         prompt = new ShellPromptState(parser);
     }
+
+    /// <summary>Whether the shell is at its own prompt, which decides who gets Ctrl+R and
+    /// whether a paste is typed or left to the shell's line editor.</summary>
+    public ShellPromptState Prompt => prompt;
 
     /// <summary>Where the bytes go. The pane's shell; tests swap in a recorder, since a shell
     /// that was never started has nowhere to write.</summary>
@@ -199,6 +202,7 @@ public sealed class TerminalInput
         }
 
         suggestions.Clear();
+        prompt.NoteChordSent();
         return [(byte)(key - Key.A + 1)];
     }
 
